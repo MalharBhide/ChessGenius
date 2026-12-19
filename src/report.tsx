@@ -1,0 +1,321 @@
+import { useEffect, useRef } from "react";
+import { type Color } from "chess.js";
+import {
+  Diamond,
+  Star,
+  BookOpen,
+  Check,
+  ThumbsUp,
+  Crosshair,
+  LockKeyhole,
+  Skull,
+  X,
+  TriangleAlert,
+  Flag,
+  ArrowRight,
+  AlertCircle,
+  ShieldAlert,
+} from "lucide-react";
+import { accuracy, important, labels, type Grade } from "./scoring.ts";
+import { phases, type Game, sanLine } from "./game.ts";
+import { type Report } from "./review.ts";
+import { type Line } from "./engine.ts";
+import { player } from "./Board.tsx";
+const colors = [
+  "#37e3ce",
+  "#62bbff",
+  "#9cde69",
+  "#77daba",
+  "#bddc95",
+  "#d4ac85",
+  "#b2bbd0",
+  "#f2ca50",
+  "#ff9b42",
+  "#ff7171",
+  "#f24866",
+  "#d79aff",
+  "#fc82ad",
+];
+const icons = [
+  Diamond,
+  Star,
+  Crosshair,
+  ThumbsUp,
+  Check,
+  BookOpen,
+  LockKeyhole,
+  AlertCircle,
+  TriangleAlert,
+  X,
+  Skull,
+  ShieldAlert,
+  Flag,
+];
+export function Badge({ grade }: { grade: Grade }) {
+  const i = labels.indexOf(grade),
+    Icon = icons[i];
+  return (
+    <span
+      className={"badge " + grade}
+      title={grade}
+      aria-label={grade}
+      style={{ backgroundColor: colors[i] }}
+    >
+      <Icon />
+    </span>
+  );
+}
+export function fmt(line?: Line, white = true) {
+  if (!line) return "…";
+  const n = (line.mate ?? line.cp) * (white ? 1 : -1);
+  return (
+    (n > 0 ? "+" : n < 0 ? "−" : "") +
+    (line.mate !== undefined
+      ? "M" + Math.abs(n)
+      : (Math.abs(n) / 100).toFixed(2))
+  );
+}
+export function Alternatives({
+  fen,
+  lines,
+  tryMove,
+  hover,
+}: {
+  fen: string;
+  lines: Line[];
+  tryMove: (uci: string) => void;
+  hover: (s: string) => void;
+}) {
+  return (
+    <div className="variations" onMouseLeave={() => hover("")}>
+      <div className="sectionTitle">
+        Top moves{" "}
+        <small>{lines.length ? "Depth " + lines[0].depth : "Searching…"}</small>
+      </div>
+      {lines.map((l, i) => (
+        <button
+          key={l.pv[0]}
+          onMouseEnter={() => hover(l.pv[0])}
+          onFocus={() => hover(l.pv[0])}
+          onBlur={() => hover("")}
+          onClick={() => tryMove(l.pv[0])}
+        >
+          <small>{i + 1}</small>
+          <strong>{fmt(l, fen.includes(" w "))}</strong>
+          <span>{sanLine(fen, l.pv).join("  ")}</span>
+          <ArrowRight />
+        </button>
+      ))}
+    </div>
+  );
+}
+export function Summary({
+  g,
+  r,
+  jump,
+}: {
+  g: Game;
+  r: Report;
+  jump: (ply: number) => void;
+}) {
+  const sides: Color[] = ["w", "b"];
+  const percent = (v: number | null) => (v === null ? "–" : v.toFixed(1) + "%");
+  return (
+    <section className="panel summary">
+      <header>
+        <h2>Game report</h2>
+        <b className="result">
+          {g.headers.Result === "*" ? "" : g.headers.Result}
+        </b>
+      </header>
+      <p>{g.opening || g.headers.Event || "Standard chess"}</p>
+      {!r.done && (
+        <small>
+          Preliminary · {r.findings.filter(Boolean).length} of {g.turns.length}{" "}
+          moves scored
+        </small>
+      )}
+      <div className="scorecards">
+        {sides.map((c) => (
+          <div key={c}>
+            <b>
+              <span className={"side " + c} />
+              {player(g, c)}
+            </b>
+            <strong>{percent(accuracy(r.findings, c))}</strong>
+            <small>Accuracy</small>
+          </div>
+        ))}
+      </div>
+      <button className="primary wide" onClick={() => jump(1)}>
+        Start review <ArrowRight />
+      </button>
+      <div className="sectionTitle">Accuracy by phase</div>
+      {phases.map((phase) => (
+        <div key={phase} className="gridrow">
+          <span>{phase}</span>
+          {sides.map((c) => (
+            <b key={c}>{percent(accuracy(r.findings, c, phase))}</b>
+          ))}
+        </div>
+      ))}
+      {r.done && (
+        <div
+          className="gridrow"
+          title="Experimental estimate of Lichess blitz strength, requires 10 nonforced decisions per side and standard start."
+        >
+          <span>Est. blitz rating *</span>
+          {sides.map((c) => (
+            <b key={c}>{r.ratings[c] ?? "–"}</b>
+          ))}
+        </div>
+      )}
+      <div className="sectionTitle">Move breakdown</div>
+      {labels.map((l) => {
+        const counts = sides.map((s) =>
+          r.findings.flatMap((f, i) =>
+            f?.side === s && f.grade === l ? [i] : [],
+          ),
+        );
+        return (
+          <div key={l} className="gridrow grade">
+            <span>
+              <Badge grade={l} />
+              {l}
+            </span>
+            {counts.map((ids, i) => (
+              <button
+                key={i}
+                disabled={!ids.length}
+                title={"Jump to first " + l + " move"}
+                onClick={() => jump(ids[0] + 1)}
+              >
+                {ids.length}
+              </button>
+            ))}
+          </div>
+        );
+      })}
+      <small>
+        * Experimental estimate based on public blitz games. Requires 10
+        nonforced decisions and a standard start.
+      </small>
+    </section>
+  );
+}
+export function MoveList({
+  g,
+  r,
+  ply,
+  keys,
+  jump,
+}: {
+  g: Game;
+  r: Report;
+  ply: number;
+  keys: boolean;
+  jump: (n: number) => void;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = el.current,
+      node = box?.querySelector<HTMLElement>("[aria-current=true]");
+    if (box && node) box.scrollTop = node.offsetTop - box.clientHeight / 2;
+  }, [ply, keys]);
+  const rows = new Map<number, number[]>();
+  g.turns.forEach((t, i) => {
+    const row = rows.get(t.no) || [];
+    row[t.move.color === "w" ? 0 : 1] = i;
+    rows.set(t.no, row);
+  });
+  const key = (i: number) => !!r.findings[i] && important(r.findings[i]!.grade);
+  const list = [...rows].filter(([, row]) => !keys || row.some(key));
+  return (
+    <div className="moveList" ref={el}>
+      {!list.length && <p>No key moments found.</p>}
+      {list.map(([n, row]) => (
+        <div key={n}>
+          <small>{n}.</small>
+          {[0, 1].map((k) => {
+            const i = row[k],
+              f = r.findings[i];
+            return i === undefined || (keys && !key(i)) ? (
+              <span key={k} />
+            ) : (
+              <button
+                key={k}
+                aria-current={i + 1 === ply}
+                onClick={() => jump(i + 1)}
+              >
+                {g.turns[i].move.san}
+                {f && <Badge grade={f.grade} />}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+export function Graph({
+  g,
+  r,
+  ply,
+  jump,
+}: {
+  g: Game;
+  r: Report;
+  ply: number;
+  jump: (n: number) => void;
+}) {
+  const n = g.turns.length;
+  const points = ["0,50"];
+  for (let i = 0; i < n; i++) {
+    const f = r.findings[i];
+    if (!f) break;
+    points.push(
+      ((i + 1) * 100) / n +
+        "," +
+        (50 - 46 * Math.tanh((f.actual.cp * (f.side === "w" ? 1 : -1)) / 350)),
+    );
+  }
+  if (!n) return null;
+  return (
+    <div className="graph">
+      <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <polygon
+          points={
+            "0,100 " +
+            points.join(" ") +
+            " " +
+            ((points.length - 1) * 100) / n +
+            ",100"
+          }
+          fill="#dce3ee"
+        />
+        <path d="M0 50H100" stroke="#8893a9" strokeDasharray="1 1" />
+        <polyline
+          fill="none"
+          stroke="#9c86fa"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+          points={points.join(" ")}
+        />
+        <path
+          d={"M" + (ply * 100) / n + " 0v100"}
+          stroke="#ffa532"
+          strokeWidth="3"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <input
+        type="range"
+        aria-label="Jump to position"
+        min="0"
+        max={n}
+        value={ply}
+        onChange={(e) => jump(+e.target.value)}
+      />
+    </div>
+  );
+}

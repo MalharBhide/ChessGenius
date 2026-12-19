@@ -1,0 +1,5 @@
+node_modules/
+dist/
+public/engine/
+.env*
+.DS_Store

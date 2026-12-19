@@ -1,0 +1,162 @@
+import {
+  Chess,
+  DEFAULT_POSITION,
+  type Color,
+  type Move,
+  type Square,
+} from "chess.js";
+export type Phase = "Opening" | "Middlegame" | "Endgame";
+export const phases: Phase[] = ["Opening", "Middlegame", "Endgame"];
+export const value: Record<string, number> = {
+  k: 0,
+  q: 9,
+  r: 5,
+  b: 3,
+  n: 3,
+  p: 1,
+};
+export const opposite = (c: Color) => (c === "w" ? "b" : "w");
+export const opera = `[Event "Opera Game"]
+[Site "Paris"]
+[Date "1858.11.02"]
+[White "Paul Morphy"]
+[Black "Duke & Count"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
+export function openingIndex(tsv: string) {
+  const map = new Map<string, string>();
+  for (const row of tsv.split(/\r?\n/)) {
+    const [eco, name, moves] = row.split("\t");
+    if (!moves || eco === "eco") continue;
+    const key = moves.replace(/\d+\.\s*/g, "").trim();
+    map.set(key, eco + " · " + name);
+  }
+  return map;
+}
+export function parse(
+  input: string,
+  book = new Map<string, string>(),
+  fenOnly = false,
+) {
+  const raw = input.trim();
+  if (!raw || raw.length > 200000)
+    throw Error("Enter one game or position under 200 KB.");
+  if (!fenOnly && (raw.match(/^\[Event /gm) || []).length > 1)
+    throw Error("Choose one PGN game at a time.");
+  const g = fenOnly ? new Chess(raw) : new Chess();
+  if (!fenOnly) g.loadPgn(raw);
+  const headers = g.getHeaders();
+  if (headers.Variant && !/^(standard|chess|normal)$/i.test(headers.Variant))
+    throw Error("Only standard chess is supported.");
+  const moves = g.history({ verbose: true });
+  if (!fenOnly && !moves.length)
+    throw Error("No moves found. Use the FEN tab for a position.");
+  if (moves.some((m) => m.san === "--"))
+    throw Error("Null moves are not supported.");
+  const start = moves[0]?.before ?? g.fen();
+  const clocks = new Map(
+    g
+      .getComments()
+      .map((x) => [x.fen, x.comment.match(/\[%clk\s+([\d:.]+)\]/)?.[1]]),
+  );
+  const game = new Chess(start);
+  const frames = [start],
+    history: string[] = [];
+  let opening = "",
+    bookEnd = 0,
+    sequence = "";
+  const turns = moves.map((move, i) => {
+    const legal = game.moves().length;
+    const prefix = history.join(" ");
+    const no = game.moveNumber();
+    const phase = stage(game, i);
+    game.move(move);
+    history.push(move.lan);
+    frames.push(game.fen());
+    sequence += (sequence ? " " : "") + move.san;
+    const match = start === DEFAULT_POSITION ? book.get(sequence) : undefined;
+    if (match) {
+      opening = match;
+      bookEnd = i + 1;
+    }
+    return {
+      move,
+      legal,
+      phase,
+      no,
+      clock: clocks.get(game.fen()),
+      prefix,
+      book: false,
+      draw: game.isDraw(),
+    };
+  });
+  turns.forEach((t, i) => (t.book = i < bookEnd));
+  return { raw, fenOnly, headers, start, turns, frames, opening, history };
+}
+export type Game = ReturnType<typeof parse>;
+export type Turn = Game["turns"][number];
+function stage(g: Chess, i: number): Phase {
+  const weight = g
+    .board()
+    .flat()
+    .reduce((s, p) => s + (p && p.type !== "p" ? value[p.type] : 0), 0);
+  if (weight <= 24) return "Endgame";
+  return i < 20 && weight >= 46 ? "Opening" : "Middlegame";
+}
+export function play(g: Chess, uci: string) {
+  return g.move({
+    from: uci.slice(0, 2),
+    to: uci.slice(2, 4),
+    promotion: uci[4],
+  });
+}
+export function sanLine(fen: string, pv: string[]) {
+  const g = new Chess(fen),
+    names: string[] = [];
+  for (const m of pv.slice(0, 6)) {
+    try {
+      names.push(play(g, m).san);
+    } catch {
+      break;
+    }
+  }
+  return names;
+}
+// Evaluate exchanges on a square, allowing either side to end the sequence.
+function exchange(g: Chess, sq: Square, n: number): number {
+  if (n === 0) return 0;
+  let gain = 0;
+  for (const m of g
+    .moves({ verbose: true })
+    .filter((m) => m.to === sq && m.captured)) {
+    g.move(m);
+    gain = Math.max(
+      gain,
+      value[m.captured!] +
+        (m.promotion ? value[m.promotion] - 1 : 0) -
+        exchange(g, sq, n - 1),
+    );
+    g.undo();
+  }
+  return gain;
+}
+export function offered(move: Move) {
+  if (move.piece === "k" || move.san.endsWith("#")) return false;
+  const g = new Chess(move.after);
+  const targets = new Set(
+    g
+      .moves({ verbose: true })
+      .filter((m) => m.captured && m.captured !== "p")
+      .map((m) => m.to),
+  );
+  for (const sq of targets) {
+    const cost =
+      exchange(g, sq, 4) - (move.captured ? value[move.captured] : 0);
+    if (cost < 1) continue;
+    if (sq === move.to) return true;
+    const before = new Chess(move.before);
+    if (!before.isAttacked(sq, opposite(move.color))) return true;
+  }
+  return false;
+}
