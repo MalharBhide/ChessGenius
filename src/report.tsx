@@ -3,72 +3,13 @@ import { Branches, type BranchProps } from "./Branches.tsx";
 import { ratingPool } from "./rating.ts";
 import { useLayoutEffect, useRef } from "react";
 import { type Color } from "chess.js";
-import {
-  RotateCcw,
-  Brain,
-  Star,
-  BookOpen,
-  Check,
-  ThumbsUp,
-  Crosshair,
-  LockKeyhole,
-  Skull,
-  X,
-  TriangleAlert,
-  Flag,
-  ArrowRight,
-  AlertCircle,
-  ShieldAlert,
-} from "lucide-react";
+import { ArrowRight, RotateCcw } from "lucide-react";
+import { Badge } from "./Badge.tsx";
 import { accuracy, important, labels, type Grade } from "./scoring.ts";
 import { phases, type Game, sanLine } from "./game.ts";
 import { type Report } from "./review.ts";
 import { type Line } from "./engine.ts";
 import { player } from "./Board.tsx";
-const colors = [
-  "#37e3ce",
-  "#62bbff",
-  "#77daba",
-  "#9cde69",
-  "#bddc95",
-  "#d4ac85",
-  "#b2bbd0",
-  "#f2ca50",
-  "#ff9b42",
-  "#ff7171",
-  "#f24866",
-  "#d79aff",
-  "#fc82ad",
-];
-const icons = [
-  Brain,
-  Star,
-  ThumbsUp,
-  Crosshair,
-  Check,
-  BookOpen,
-  LockKeyhole,
-  AlertCircle,
-  TriangleAlert,
-  X,
-  Skull,
-  ShieldAlert,
-  Flag,
-];
-export function Badge({ grade }: { grade: Grade }) {
-  const i = labels.indexOf(grade),
-    Icon = icons[i];
-  return (
-    <span
-      className={"badge " + grade}
-      title={grade}
-      aria-label={grade}
-      style={{ backgroundColor: colors[i] }}
-    >
-      <Icon />
-    </span>
-  );
-}
 export function fmt(line?: Line, white = true) {
   if (!line) return "…";
   const n = (line.mate ?? line.cp) * (white ? 1 : -1);

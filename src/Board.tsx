@@ -3,7 +3,7 @@ import { Chess, type Square, type Color, type Move } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { X, Clock3, UserRound } from "lucide-react";
 import { type Game, value } from "./game.ts";
-import { Badge } from "./report.tsx";
+import { Badge } from "./Badge.tsx";
 import type { Grade } from "./scoring.ts";
 export const themes = {
   Forest: ["#f3efdc", "#729c78"],

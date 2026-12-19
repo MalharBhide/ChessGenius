@@ -62,14 +62,8 @@ import {
 import { download } from "./export.ts";
 import { Importer } from "./Importer.tsx";
 import { Board, Player, themes } from "./Board.tsx";
-import {
-  Alternatives,
-  Badge,
-  fmt,
-  Graph,
-  MoveList,
-  Summary,
-} from "./report.tsx";
+import { Badge } from "./Badge.tsx";
+import { Alternatives, fmt, Graph, MoveList, Summary } from "./report.tsx";
 
 const book = openingIndex(
   Object.values(

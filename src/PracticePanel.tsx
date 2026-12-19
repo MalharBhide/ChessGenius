@@ -10,7 +10,7 @@ import {
 import { type Turn } from "./game.ts";
 import { type Grade, passesRetry } from "./scoring.ts";
 import { type Retry, advance, replay } from "./practice.ts";
-import { Badge } from "./report.tsx";
+import { Badge } from "./Badge.tsx";
 
 export function PracticePanel({
   retry,
