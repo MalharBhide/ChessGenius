@@ -260,18 +260,17 @@ test("practice queue includes exactly the six error labels in game order", () =>
       move: t.move,
       flipped: true,
       reveal: true,
-      skipped: 0,
     },
-    true,
+    1,
   );
   assert.equal(next.index, 1);
   assert.equal(next.move, undefined);
   assert.equal(next.flipped, undefined);
   assert.equal(next.reveal, false);
-  assert.equal(next.skipped, 1);
-  const finished = advance(next, false);
-  assert.equal(finished.finished, true);
-  assert.equal(finished.skipped, 1);
+  assert.equal(advance(next, 1).index, 1);
+  assert.equal(advance(next, -1).index, 0);
+  assert.deepEqual(mistakes(findings, "both", ["Fumble", "Miss"]), [11, 12]);
+  assert.deepEqual(mistakes(findings, "both", []), []);
 });
 test("live grading preserves prefix, move number, draw history and original game", () => {
   const chess = new Chess(game.frames[1]);
@@ -294,7 +293,8 @@ test("live grading preserves prefix, move number, draw history and original game
     [new Chess(repeat.frames[7]).move("Ng8")],
     book,
   );
-  assert.equal(repeated[0].draw, true);
+  assert.equal(repeated[0].claimable, true);
+  assert.equal(repeated[0].draw, false);
 });
 test("finishing a named opening with checkmate is Best", () => {
   const mate = parse("1. f3 e5 2. g4 Qh4# 0-1").turns[3];
@@ -313,7 +313,7 @@ test("playing another answer retains one solved exercise until advancing", () =>
   const queue = {
     queue: [7, 12],
     index: 0,
-    skipped: 0,
+
     drill: true,
     move: t.move,
     reveal: true,
@@ -326,9 +326,8 @@ test("playing another answer retains one solved exercise until advancing", () =>
   assert.equal(again.flipped, true);
   const miss = replay({ ...again, move: t.move }, false);
   assert.equal(miss.solved, true);
-  assert.equal(advance(miss, true).skipped, 0);
-  const next = advance(replay(miss, true), false);
+  assert.equal(advance(miss, 1).solved, undefined);
+  const next = advance(replay(miss, true), 1);
   assert.equal(next.index, 1);
-  assert.equal(next.solved, false);
-  assert.equal(next.skipped, 0);
+  assert.equal(next.solved, undefined);
 });

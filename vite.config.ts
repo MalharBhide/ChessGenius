@@ -8,4 +8,23 @@ for (const ext of ["js", "wasm"])
     "public/engine/" + engine + "." + ext,
   );
 copyFileSync("node_modules/stockfish/Copying.txt", "public/engine/COPYING.txt");
-export default defineConfig({ base: "./", build: { target: "es2022" } });
+export default defineConfig({
+  base: "./",
+  plugins: [
+    {
+      name: "entry-version",
+      generateBundle(_, bundle) {
+        const entry = Object.values(bundle).find(
+          (item) => item.type === "chunk" && item.isEntry,
+        )?.fileName;
+        if (entry)
+          this.emitFile({
+            type: "asset",
+            fileName: "version.json",
+            source: JSON.stringify({ entry }),
+          });
+      },
+    },
+  ],
+  build: { target: "es2022" },
+});

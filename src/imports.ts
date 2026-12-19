@@ -10,18 +10,24 @@ export type Row = {
   id: string;
   outcome: string;
 };
-let nextLichess = 0;
+const nextAllowed = { Lichess: 0, "Chess.com": 0 };
 async function request(url: string, accept = "application/json") {
   const lichess = url.startsWith("https://lichess.org/");
-  if (lichess && Date.now() < nextLichess)
-    throw Error("Lichess rate limit. Wait one minute before retrying.");
+  const provider = lichess ? "Lichess" : "Chess.com";
+  if (Date.now() < nextAllowed[provider])
+    throw Error(provider + " rate limit. Please try again later.");
   const response = await fetch(url, {
     headers: { Accept: accept },
     signal: AbortSignal.timeout(15000),
   });
   if (response.status === 429) {
-    if (lichess) nextLichess = Date.now() + 60000;
-    throw Error("Rate limited. Please retry in a minute.");
+    const retry = response.headers.get("Retry-After");
+    const time =
+      retry && /^\d+$/.test(retry)
+        ? Date.now() + Number(retry) * 1000
+        : Date.parse(retry || "");
+    nextAllowed[provider] = Math.max(Date.now() + 60000, time || 0);
+    throw Error("Rate limited. Please try again later.");
   }
   if (!response.ok)
     throw Error(

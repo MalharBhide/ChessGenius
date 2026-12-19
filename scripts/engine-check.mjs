@@ -22,6 +22,7 @@ globalThis.Worker = class {
     this.engine.kill();
   }
 };
+import { quality, accuracy } from "../src/scoring.ts";
 const game = parse(opera);
 const start = Date.now();
 const stop = review(game, (r) => {
@@ -35,6 +36,20 @@ const stop = review(game, (r) => {
         .join(", "),
     );
     assert.equal(r.findings.length, 33);
+    console.log(
+      "Accuracy",
+      accuracy(r.findings, "w"),
+      accuracy(r.findings, "b"),
+    );
+    for (const [i, f] of r.findings.entries()) {
+      assert.equal(
+        f.accuracy,
+        quality(f.lines[0], f.actual, game.turns[i].legal === 1),
+        game.turns[i].move.san,
+      );
+      if (i === 19 || i === 27)
+        console.log(game.turns[i].move.san, f.grade, f.accuracy);
+    }
     assert(
       r.findings.every(
         (f, i) =>

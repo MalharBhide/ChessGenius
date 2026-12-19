@@ -1,3 +1,4 @@
+import { useNavigation } from "./useNavigation.ts";
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Chess, DEFAULT_POSITION, type Move } from "chess.js";
@@ -38,11 +39,27 @@ import "./app.css";
 import { opera, openingIndex, parse, play, type Game } from "./game.ts";
 import { opposite } from "./game.ts";
 import { useAnalysis, useAttempt } from "./useAnalysis.ts";
-import { type Variation, type Retry, type PracticeSide } from "./practice.ts";
+import {
+  categories,
+  type Variation,
+  type Retry,
+  type PracticeSide,
+} from "./practice.ts";
+import { addLine, prefixOf } from "./branches.ts";
+import { Branches } from "./Branches.tsx";
+import { replay } from "./practice.ts";
 import { PracticePanel } from "./PracticePanel.tsx";
-import { empty, review } from "./review.ts";
+import { useReview } from "./useReview.ts";
+import { drawState } from "./game.ts";
 import { important, passesRetry } from "./scoring.ts";
-import { download, share } from "./export.ts";
+import { useSession } from "./useSession.ts";
+import {
+  type Session,
+  restoreSession,
+  encodePosition,
+  readPosition,
+} from "./position.ts";
+import { download } from "./export.ts";
 import { Importer } from "./Importer.tsx";
 import { Board, Player, themes } from "./Board.tsx";
 import {
@@ -92,11 +109,27 @@ function setAppearance(value: string) {
 }
 setAppearance(preference("mode") === "light" ? "light" : "dark");
 
-function shared() {
+function shared(): Session | null | undefined {
   try {
-    const [k, v] = location.hash.slice(1).split("=");
-    if (v && (k === "fen" || k === "pgn"))
-      return parse(decodeURIComponent(v), book, k === "fen");
+    if (location.hash) {
+      const link = readPosition(location.hash, book);
+      history.replaceState(null, "", location.pathname + location.search);
+      return {
+        ...link,
+        paths: link.variation ? [link.variation] : [],
+        keys: false,
+        flip: false,
+        side: "both",
+      };
+    }
+    if (
+      (
+        performance.getEntriesByType(
+          "navigation",
+        )[0] as PerformanceNavigationTiming
+      )?.type === "reload"
+    )
+      return restoreSession(book);
   } catch {
     return null;
   }
@@ -124,14 +157,13 @@ function sound(genius = false) {
   } catch {}
 }
 function App() {
-  const [g, setGame] = useState<Game>(initial || start),
-    [r, report] = useState(empty),
-    [seed, rerun] = useState(0);
+  const [g, setGame] = useState<Game>(initial?.game || start),
+    { r, resetReport, restart, cancel } = useReview(g);
   const [mode, setMode] = useState<Mode>(
-    initial ? (initial.fenOnly ? "review" : "summary") : "home",
+    initial ? (initial.summary ? "summary" : "review") : "home",
   );
-  const [ply, setPly] = useState(initial?.turns.length || 0),
-    [flip, setFlip] = useState(false),
+  const [ply, setPly] = useState(initial?.ply ?? 0),
+    [flip, setFlip] = useState(initial?.flip ?? false),
     [theme, style] = useState<keyof typeof themes>(() => {
       const name = preference("board");
       return Object.hasOwn(themes, name)
@@ -141,15 +173,18 @@ function App() {
     [light, setLight] = useState(
       document.documentElement.dataset.mode === "light",
     );
-  const [keys, keyMode] = useState(false),
+  const [keys, keyMode] = useState(initial?.keys ?? false),
     [auto, run] = useState(false),
     [audio, mute] = useState(false),
     [arrows, toggle] = useState(true);
   const [retry, setRetry] = useState<Retry>(),
-    [variation, branchTo] = useState<Variation>(),
-    [paths, setPaths] = useState<Variation[]>([]),
+    [variation, branchTo] = useState<Variation | undefined>(initial?.variation),
+    [paths, setPaths] = useState<Variation[]>(initial?.paths ?? []),
     [hover, focus] = useState("");
-  const [practiceSide, chooseSide] = useState<PracticeSide>("both"),
+  const [selected, selectCategories] = useState(categories);
+  const [practiceSide, chooseSide] = useState<PracticeSide>(
+      initial?.side ?? "both",
+    ),
     [notice, toast] = useState(
       initial === null ? "Invalid shared game. Open a PGN instead." : "",
     );
@@ -157,9 +192,20 @@ function App() {
     [sharing, setSharing] = useState(false);
   const previousMode = useRef<Mode>("review");
   const panel = useRef<HTMLElement>(null);
-  const bookmark = useRef<Bookmark | undefined>(undefined);
+  const bookmark = useRef<Bookmark | undefined>(
+    initial?.variation
+      ? {
+          panel: 0,
+          list: 0,
+          window: 0,
+          ply: initial.ply,
+          keys: initial.keys,
+          flip: initial.flip,
+        }
+      : undefined,
+  );
   const restoring = useRef(false);
-  const [started, markStarted] = useState(false);
+  const [started, markStarted] = useState(!!initial && !initial.summary);
   function remember() {
     if (mode !== "review" || variation || retry) return;
     bookmark.current = {
@@ -204,7 +250,7 @@ function App() {
     run(false);
     focus("");
     setMode("review");
-    setRetry({ queue, drill, index: 0, skipped: 0 });
+    setRetry({ queue, drill, index: 0 });
   }
   const importing = mode === "home" || mode === "import";
   const idx = retry ? retry.queue[retry.index] : ply - 1,
@@ -238,8 +284,22 @@ function App() {
     .join(" ");
   const side = retryFlip ? "b" : "w";
   const free =
-    mode === "review" && !retry && (!!variation || g.fenOnly || ply === 0);
-  const gameOver = new Chess(fen).isGameOver();
+    mode === "review" && !retry && (!!variation || g.analysis || ply === 0);
+  const board = new Chess(fen);
+  const { draw, claimable, repeated } = drawState(board, [
+    ...g.frames.slice(0, base + 1),
+    ...branch.map((m) => m.after),
+    ...(shownAttempt ? [shownAttempt.after] : []),
+  ]);
+  const gameOver = draw || board.isCheckmate();
+  const shareLink = () =>
+    location.href.split("#")[0] +
+    encodePosition(
+      g,
+      mode === "summary" ? undefined : retry ? idx : ply,
+      variation,
+    );
+
   const analysis = useAnalysis(
     g,
     book,
@@ -249,6 +309,7 @@ function App() {
     prefix,
     gameOver,
     r.findings[base - 1]?.loss ?? 0,
+    r.findings[base],
   );
   const live = analysis.lines,
     problem = free ? analysis.error : "";
@@ -274,10 +335,6 @@ function App() {
     : turn?.move.color === "w";
   const cp = (score?.cp || 0) * (white ? 1 : -1);
   const progress = Math.min(100, Math.max(0, 50 + 50 * Math.tanh(cp / 420)));
-  useEffect(() => {
-    report(empty());
-    if (!g.fenOnly) return review(g, report);
-  }, [g, seed]);
   useEffect(() => {
     if (notice) {
       const id = setTimeout(() => toast(""), 3500);
@@ -319,47 +376,47 @@ function App() {
     jump(Math.min(total, Math.max(0, next)));
     run(again && next < total);
   }
-  useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (
-        importing ||
-        intervention ||
-        modal.current?.open ||
-        (e.target as HTMLElement)?.closest(
-          "input,textarea,select,[contenteditable=true]",
-        )
-      )
-        return;
-      if (!retry && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        e.preventDefault();
-        step(e.key === "ArrowRight" ? 1 : -1);
-      }
-      if (e.key === "Escape") {
-        if (variation || retry) leave();
-        else reset();
-      }
-    }
-    addEventListener("keydown", key);
-    const clock = auto ? setTimeout(() => step(1, true), 1300) : undefined;
-    return () => {
-      removeEventListener("keydown", key);
-      clearTimeout(clock);
-    };
+  function flipBoard() {
+    if (retry) setRetry({ ...retry, flipped: !retryFlip });
+    else setFlip(!flip);
+  }
+  const canRetry =
+    !!current &&
+    !!turn &&
+    turn.legal > 1 &&
+    (current.loss > 0.02 ||
+      current.grade === "Fumble" ||
+      current.grade === "Deadly");
+  useNavigation({
+    disabled: importing || intervention,
+    flip: flipBoard,
+    retry: () => {
+      if (retry?.move && attemptResult && (retry.drill || !passed))
+        setRetry(replay(retry, passed));
+      else if (!retry && !variation && mode === "review" && canRetry)
+        beginRetry([idx]);
+    },
+    move: retry ? undefined : step,
+    undo: variation ? (delta) => seek(variation.cursor + delta) : undefined,
+    back: variation || retry ? leave : reset,
+    auto,
   });
   function loadGame(game: Game, black = false, home = false) {
     bookmark.current = undefined;
     restoring.current = false;
     markStarted(false);
     chooseSide("both");
+    selectCategories(categories);
     history.replaceState(null, "", location.pathname + location.search);
     reset();
+    setDeleted(undefined);
     setPaths([]);
     setFlip(black);
-    report(empty());
+    resetReport();
     setGame(game);
     setPly(game.turns.length);
     keyMode(false);
-    setMode(home ? "home" : game.fenOnly ? "review" : "summary");
+    setMode(home ? "home" : game.analysis ? "review" : "summary");
     window.scrollTo(0, 0);
   }
   function home() {
@@ -379,23 +436,16 @@ function App() {
     remember();
     const next = { base: origin, path, cursor: path.length };
     branchTo(next);
-    const sameStart = (v: Variation) =>
-      v.base === origin &&
-      v.path.slice(0, path.length).every((m, i) => m.lan === path[i].lan);
-    setPaths((old) =>
-      old.some((v) => sameStart(v) && v.path.length >= path.length)
-        ? old
-        : [...old.filter((v) => !sameStart(v)), next],
-    );
+    setPaths((old) => addLine(old, next));
     run(false);
     focus("");
     setMode("review");
   }
   function attempt(m: Move) {
-    if (intervention) return;
+    if (intervention || gameOver) return;
     if (retry) {
       if (!current || retry.move) return;
-      if (retry.finished) return;
+
       setRetry({ ...retry, move: m, reveal: false });
       return;
     }
@@ -415,11 +465,34 @@ function App() {
     : variation
       ? liveGrade
       : current?.grade;
-  const alternatives = paths.filter(
-    (v) =>
-      v.base === base &&
-      v.path.length > branch.length &&
-      branch.every((m, i) => v.path[i].lan === m.lan),
+  const [deleted, setDeleted] = useState<Variation>();
+  function selectLine(v: Variation) {
+    remember();
+    focus("");
+    run(false);
+    branchTo(v);
+  }
+  function removeLine(v: Variation) {
+    setDeleted(v);
+    setPaths((list) => list.filter((other) => other !== v));
+    if (variation && prefixOf(variation, v)) leave();
+  }
+  const tree = { paths, active: variation, selectLine, removeLine };
+  const session = useSession(
+    mode === "home"
+      ? undefined
+      : {
+          game: g,
+          summary:
+            mode === "summary" ||
+            (mode === "import" && previousMode.current === "summary"),
+          ply: retry ? idx : ply,
+          variation,
+          paths,
+          flip: retryFlip,
+          keys,
+          side: practiceSide,
+        },
   );
   return (
     <>
@@ -486,6 +559,20 @@ function App() {
           </div>
         </div>
       </nav>
+      {session.update && (
+        <button
+          className="link wide"
+          onClick={() => {
+            if (session.save()) location.reload();
+            else
+              toast(
+                "Unable to save this session. Update after finishing your review.",
+              );
+          }}
+        >
+          Update available · Reload
+        </button>
+      )}
       {mode === "home" && (
         <div className="intro">
           <h1>
@@ -536,7 +623,7 @@ function App() {
               <Board
                 key={fen + String(!!retry)}
                 wrong={!answer && !!attemptResult?.grade && !passed}
-                locked={intervention || !!retry?.move || retry?.finished}
+                locked={intervention || gameOver || !!retry?.move}
                 {...{ fen, flip: retryFlip, theme, last, move: attempt }}
                 arrow={answer?.lan ?? guide}
                 grade={grade}
@@ -549,14 +636,7 @@ function App() {
               variation={shownAttempt ? [shownAttempt] : branch}
             />
             <div className="controls">
-              <button
-                title="Flip board"
-                onClick={() =>
-                  retry
-                    ? setRetry({ ...retry, flipped: !retryFlip })
-                    : setFlip(!flip)
-                }
-              >
+              <button title="Flip board" onClick={flipBoard}>
                 <ArrowUpDown />
               </button>
               {variation && (
@@ -646,7 +726,7 @@ function App() {
           ) : (
             <>
               <div className="toolbar">
-                {mode === "review" && !g.fenOnly ? (
+                {mode === "review" && !g.analysis ? (
                   <button
                     className="link"
                     onClick={() => {
@@ -659,7 +739,7 @@ function App() {
                     Report
                   </button>
                 ) : (
-                  <span>{g.fenOnly ? "Position" : "Overview"}</span>
+                  <span>{g.analysis ? "Position" : "Overview"}</span>
                 )}
                 <div>
                   <button
@@ -671,7 +751,7 @@ function App() {
                   >
                     <Share2 />
                   </button>
-                  {!g.fenOnly && (
+                  {!g.analysis && (
                     <button
                       title="Download annotated PGN"
                       disabled={!r.done}
@@ -686,15 +766,13 @@ function App() {
                 <p role="alert">
                   {r.error || problem}{" "}
                   <button
-                    onClick={() =>
-                      problem ? analysis.retry() : rerun((x) => x + 1)
-                    }
+                    onClick={() => (problem ? analysis.retry() : restart())}
                   >
                     Retry analysis
                   </button>
                 </p>
               )}
-              {!g.fenOnly && !r.done && !r.error && (
+              {!g.analysis && !r.done && !r.error && (
                 <div
                   className={"panel progress " + (intervention ? "big" : "")}
                 >
@@ -704,7 +782,7 @@ function App() {
                       {r.slow
                         ? "Provisional review"
                         : r.progress >= 70
-                          ? "Scoring accuracy"
+                          ? "Estimating ratings"
                           : r.progress >= 48
                             ? "Checking key moves"
                             : "Analyzing game"}
@@ -715,6 +793,15 @@ function App() {
                   {intervention && (
                     <p>Stockfish is checking {total} moves on this device.</p>
                   )}
+                  <button
+                    className="link"
+                    onClick={() => {
+                      cancel();
+                      run(false);
+                    }}
+                  >
+                    Cancel analysis
+                  </button>
                 </div>
               )}
               {!intervention &&
@@ -722,6 +809,8 @@ function App() {
                   <Summary
                     {...{ g, r, jump }}
                     side={practiceSide}
+                    selected={selected}
+                    selectCategories={selectCategories}
                     choose={chooseSide}
                     practice={(q) => beginRetry(q, true)}
                     resume={started && bookmark.current ? leave : undefined}
@@ -735,7 +824,7 @@ function App() {
                           ? retry.drill
                             ? "Retry your mistakes"
                             : "Retry"
-                          : g.fenOnly
+                          : g.analysis
                             ? "Analysis board"
                             : [
                                 g.headers.GameSpeed,
@@ -778,19 +867,21 @@ function App() {
                                 {current.grade}
                               </strong>
                             )}
-                            {current &&
-                              turn.legal > 1 &&
-                              (current.loss > 0.02 ||
-                                current.grade === "Fumble" ||
-                                current.grade === "Deadly") && (
-                                <button
-                                  className="link"
-                                  onClick={() => beginRetry([idx])}
-                                >
-                                  <RotateCcw /> Retry
-                                </button>
-                              )}
+                            {canRetry && (
+                              <button
+                                className="link"
+                                onClick={() => beginRetry([idx])}
+                              >
+                                <RotateCcw /> Retry
+                              </button>
+                            )}
                           </header>
+                        )}
+                        {claimable && (
+                          <small>
+                            Draw available by{" "}
+                            {repeated ? "repetition" : "the 50-move rule"}
+                          </small>
                         )}
                         {variation && (
                           <>
@@ -853,27 +944,24 @@ function App() {
                             Explore from here
                           </button>
                         )}
-                        {alternatives.length > 0 && (
-                          <div className="path">
+                        {deleted && (
+                          <button
+                            className="link"
+                            onClick={() => {
+                              setPaths((old) => addLine(old, deleted));
+                              setDeleted(undefined);
+                            }}
+                          >
+                            <Undo2 /> Undo delete
+                          </button>
+                        )}
+                        {g.fenOnly && paths.length > 0 && (
+                          <div className="boardLines">
                             <small>Variations</small>
-                            {alternatives.map((v, i) => (
-                              <button
-                                key={i}
-                                onClick={() => {
-                                  remember();
-                                  run(false);
-                                  branchTo({ ...v, cursor: branch.length + 1 });
-                                }}
-                              >
-                                {v.path
-                                  .slice(branch.length)
-                                  .map((m) => m.san)
-                                  .join(" ")}
-                              </button>
-                            ))}
+                            <Branches {...tree} />
                           </div>
                         )}
-                        {!g.fenOnly && !variation && (
+                        {!g.analysis && !variation && (
                           <Graph {...{ g, r, ply, jump }} />
                         )}
                         {(!free || !gameOver) && !problem && (
@@ -884,20 +972,25 @@ function App() {
                             hover={focus}
                           />
                         )}
-                        {!g.fenOnly && !variation && (
+                        {!g.fenOnly && (
                           <>
-                            <div className="switch">
-                              {["All moves", "Key moments"].map((s, i) => (
-                                <button
-                                  key={s}
-                                  aria-pressed={keys === !!i}
-                                  onClick={() => keyMode(!!i)}
-                                >
-                                  {s}
-                                </button>
-                              ))}
-                            </div>
-                            <MoveList {...{ g, r, ply, jump, keys }} />
+                            {!g.analysis && !variation && (
+                              <div className="switch">
+                                {["All moves", "Key moments"].map((s, i) => (
+                                  <button
+                                    key={s}
+                                    aria-pressed={keys === !!i}
+                                    onClick={() => keyMode(!!i)}
+                                  >
+                                    {s}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            <MoveList
+                              {...{ g, r, ply, jump, tree }}
+                              keys={keys && !variation}
+                            />
                           </>
                         )}
                       </>
@@ -959,14 +1052,14 @@ function App() {
             <input
               readOnly
               aria-label="Game link"
-              value={share(g)}
+              value={shareLink()}
               onFocus={(e) => e.target.select()}
             />
             <button
               className="primary wide"
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(share(g));
+                  await navigator.clipboard.writeText(shareLink());
                   modal.current?.close();
                   toast("Link copied");
                 } catch {
@@ -1005,6 +1098,17 @@ function App() {
                 </button>
               ))}
             </div>
+            <details className="categories">
+              <summary>Board controls</summary>
+              <p>
+                Right-click to mark a square or right-drag to draw an arrow.
+                Left-click to clear.
+              </p>
+              <p>
+                ← / → navigate · F flips · R retries · Z / Y undo and redo a
+                variation · Esc returns to review
+              </p>
+            </details>
             <p>Stockfish 19 Lite · Automatic depth</p>
             <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2">
               Stockfish source and build files

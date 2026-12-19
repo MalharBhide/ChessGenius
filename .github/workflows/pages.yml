@@ -23,6 +23,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node scripts/engine-check.mjs
+      - run: npx --no-install playwright-core install --with-deps chromium --no-shell
+      - run: node scripts/browser-check.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

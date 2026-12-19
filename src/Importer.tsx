@@ -67,12 +67,11 @@ export function Importer({
     [side, setSide] = useState(""),
     [result, setResult] = useState("");
   const page = useRef<ReturnType<typeof recent> | null>(null);
-  const filtered = rows.filter(
-    (r) =>
-      (!side || r.side === side) &&
-      (!speed || r.speed === speed) &&
-      (!result || r.outcome === result),
-  );
+  const matches = (r: Row) =>
+    (!side || r.side === side) &&
+    (!speed || r.speed === speed) &&
+    (!result || r.outcome === result);
+  const filtered = rows.filter(matches);
   const link = (() => {
     try {
       return gameLink(text);
@@ -94,13 +93,35 @@ export function Importer({
       setLoading(false);
     }
   }
-  async function load() {
-    if (!page.current) return;
-    const next = await page.current();
-    setRows((old) => old.concat(next.rows));
-    setDone(next.done);
-    setListing(true);
+  async function load(target = 0, initial = false) {
+    const source = page.current;
+    if (!source) return;
+    const items = new Map((initial ? [] : rows).map((r) => [r.id, r]));
+    // Never fetch an entire history. Stop as soon as one page can be shown.
+    for (let batch = 0; batch < (target ? 2 : 1); batch++) {
+      const next = await source();
+      if (!active.current || source !== page.current) return;
+      for (const row of next.rows) items.set(row.id, row);
+      const all = [...items.values()].sort((a, b) => b.time - a.time);
+      setRows(all);
+      setDone(next.done);
+      setListing(true);
+      if (next.done || !target || all.filter(matches).length >= target) break;
+    }
   }
+  useEffect(() => {
+    if (
+      !listing ||
+      done ||
+      loading ||
+      (!speed && !result && !side) ||
+      filtered.length >= 10
+    )
+      return;
+    const timeout = setTimeout(() => void safe(() => load(10)), 350);
+    return () => clearTimeout(timeout);
+    // A filter change gets one bounded search. New rows must not restart it.
+  }, [speed, result, side, listing]);
   function submit(e: FormEvent) {
     e.preventDefault();
     safe(async () => {
@@ -111,7 +132,7 @@ export function Importer({
         setSpeed("");
         setSide("");
         setResult("");
-        await load();
+        await load(0, true);
         try {
           localStorage.setItem("cg.username." + provider, user.trim());
         } catch {}
@@ -152,7 +173,9 @@ export function Importer({
       <div className="panel">
         <button
           className="link"
+          disabled={loading}
           onClick={() => {
+            page.current = null;
             setListing(false);
             error("");
           }}
@@ -182,6 +205,7 @@ export function Importer({
           ].map(([v, s, options]: any) => (
             <select
               key={options[0]}
+              disabled={loading}
               aria-label={options[0]}
               value={v}
               onChange={(e) => {
@@ -226,7 +250,8 @@ export function Importer({
             className="secondary wide"
             onClick={() =>
               safe(async () => {
-                if (limit >= filtered.length && !done) await load();
+                if (limit + 10 > filtered.length && !done)
+                  await load(speed || side || result ? limit + 10 : 0);
                 setLimit((x) => x + 10);
               })
             }

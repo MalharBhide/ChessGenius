@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { Chess, type Square, type Color, type Move } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { X, Clock3, UserRound } from "lucide-react";
@@ -103,6 +103,8 @@ export function Board({
   const [from, choose] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<Square | null>(null);
   const targets = from ? g.moves({ square: from, verbose: true }) : [];
+  const origin = useRef<string>("");
+  const [marks, mark] = useState<string[]>([]);
   const cells = g.board().flat();
   if (flip) cells.reverse();
   const files = flip ? "hgfedcba" : "abcdefgh";
@@ -173,7 +175,25 @@ export function Board({
                   }[piece.type]
                 : "")
             }
-            onClick={() => select(sq)}
+            onContextMenu={(e) => e.preventDefault()}
+            onMouseDown={(e) => {
+              origin.current = e.button === 2 ? sq : "";
+              if (e.button === 2) e.preventDefault();
+            }}
+            onMouseUp={(e) => {
+              if (e.button !== 2 || !origin.current) return;
+              const next = origin.current + sq;
+              origin.current = "";
+              mark((old) =>
+                old.includes(next)
+                  ? old.filter((v) => v !== next)
+                  : [...old, next],
+              );
+            }}
+            onClick={() => {
+              mark([]);
+              select(sq);
+            }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -205,6 +225,37 @@ export function Board({
           </button>
         );
       })}
+      {marks.length > 0 && (
+        <svg viewBox="0 0 800 800" className="arrow marks" aria-hidden="true">
+          {marks.map((m) => {
+            const [x, y] = point(m.slice(0, 2)),
+              [a, b] = point(m.slice(2));
+            const len = Math.hypot(a - x, b - y);
+            return len === 0 ? (
+              <rect
+                key={m}
+                x={x - 50}
+                y={y - 50}
+                width={100}
+                height={100}
+                fill="#e84655"
+                opacity=".6"
+              />
+            ) : (
+              <g
+                key={m}
+                transform={`translate(${x} ${y}) rotate(${(Math.atan2(b - y, a - x) * 180) / Math.PI})`}
+                fill="#9c45fc"
+                opacity=".85"
+              >
+                <path
+                  d={`M0 -10 H${len - 40} V-28 L${len} 0 L${len - 40} 28 V10 H0Z`}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      )}
       {arrow && (
         <svg viewBox="0 0 800 800" className="arrow" aria-hidden="true">
           <g

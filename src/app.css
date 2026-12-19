@@ -1435,3 +1435,88 @@ body {
 .answerPreview span {
   color: var(--faint);
 }
+.categories {
+  margin: 12px 0;
+}
+.categories summary {
+  cursor: pointer;
+  color: var(--brand);
+  padding: 8px 0;
+  font-size: 15px;
+}
+.categories > div,
+.practiceNav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
+  gap: 8px;
+}
+.categories label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px;
+  background: var(--deep);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.categories input {
+  margin: 0;
+  padding: 0;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.categories .badge {
+  width: 19px;
+  height: 19px;
+}
+.practiceNav {
+  margin-top: 16px;
+}
+.practiceNav button {
+  min-height: 44px;
+  font-size: 14px;
+  padding: 8px 6px;
+}
+.branchGroup {
+  grid-column: 1/-1;
+  min-width: 0;
+  margin: 3px 0 3px 10px;
+  border-left: 2px solid var(--brand);
+  padding-left: 6px;
+}
+.branchGroup .branchGroup {
+  margin-left: min(8px, 2%);
+}
+.branchGroup > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+}
+.branchGroup button {
+  padding: 5px 7px;
+  font-size: 14px;
+  color: var(--brand);
+}
+.branchGroup .deleteBranch {
+  margin-left: auto;
+  color: var(--faint);
+  min-width: 38px;
+}
+.deleteBranch svg {
+  width: 16px;
+}
+.boardLines [aria-current="true"] {
+  background: var(--deep);
+}
+@media (max-width: 530px) {
+  .branchGroup button,
+  .moveList button,
+  .path button {
+    min-height: 44px;
+  }
+}

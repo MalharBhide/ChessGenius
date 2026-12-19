@@ -1,6 +1,6 @@
 import type { Comparison, Line } from "./engine.ts";
 import { offered, type Phase, type Turn } from "./game.ts";
-import type { Observation } from "./rating.ts";
+
 import type { Color, Move } from "chess.js";
 export const labels = [
   "Genius",
@@ -46,7 +46,6 @@ export function analyzeTurn(
   c: Comparison,
   investment: boolean,
   previousLoss = 0,
-  obs?: Observation,
 ) {
   const { lines, actual, verified } = c;
   const best = lines[0],
@@ -54,9 +53,7 @@ export function analyzeTurn(
   const loss = top ? 0 : Math.max(0, expected(best) - expected(actual));
   const gap = lines[1] ? Math.max(0, expected(best) - expected(lines[1])) : 0;
   const forced = t.legal === 1;
-  const accuracy = obs
-    ? quality(obs.bestLine, obs.playedLine, forced)
-    : quality(best, actual, forced);
+  const accuracy = quality(best, actual, forced);
   // The thresholds below are independent approximations. Check the
   // strongest *other* move even when a sacrifice ranks second.
   const rival = lines.find((l) => l.pv[0] !== t.move.lan);

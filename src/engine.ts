@@ -24,10 +24,13 @@ export class Engine {
   worker: Worker;
   private reject?: (e: Error) => void;
   private closed = false;
-  constructor() {
-    this.worker = new Worker(
-      new URL("./engine/stockfish-19-lite-single.js", document.baseURI),
-    );
+  private timer?: ReturnType<typeof setTimeout>;
+  constructor(worker?: Worker) {
+    this.worker =
+      worker ??
+      new Worker(
+        new URL("./engine/stockfish-19-lite-single.js", document.baseURI),
+      );
   }
   send(s: string) {
     this.worker.postMessage(s);
@@ -35,16 +38,39 @@ export class Engine {
   private listen(on: (s: string) => void, fail: (e: Error) => void) {
     if (this.closed) throw Error("Engine closed");
     this.reject = fail;
+    const arm = () => {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => {
+        fail(Error("Stockfish stopped responding. Retry analysis."));
+        this.close();
+      }, 90000);
+    };
+    arm();
     this.worker.onmessage = (e) => {
-      if (typeof e.data === "string") on(e.data);
+      if (typeof e.data === "string") {
+        arm();
+        on(e.data);
+      }
     };
     this.worker.onerror = () =>
       fail(
         Error("Stockfish failed to load. Check your connection and reload."),
       );
   }
+  private async wait<T>(
+    start: (ok: (value: T) => void, fail: (err: Error) => void) => void,
+  ) {
+    try {
+      return await new Promise<T>(start);
+    } finally {
+      clearTimeout(this.timer);
+      this.reject = undefined;
+      this.worker.onmessage = null;
+      this.worker.onerror = null;
+    }
+  }
   async init() {
-    return new Promise<void>((ok, fail) => {
+    return this.wait<void>((ok, fail) => {
       this.listen((s) => {
         if (s === "uciok") {
           this.send("setoption name Hash value 32");
@@ -63,7 +89,7 @@ export class Engine {
     restrict = "",
     cold = false,
   ): Promise<Line[]> {
-    return new Promise((ok, fail) => {
+    return this.wait<Line[]>((ok, fail) => {
       const groups = new Map<number, Map<number, Line>>();
       this.listen((s) => {
         if (s.startsWith("bestmove")) {
@@ -107,6 +133,8 @@ export class Engine {
     });
   }
   close() {
+    if (this.closed) return;
+    clearTimeout(this.timer);
     this.closed = true;
     this.worker.terminate();
     this.reject?.(Error("Cancelled"));
@@ -120,6 +148,7 @@ export type Comparison = {
   actual: Line;
   verified: boolean;
   prior?: Line[];
+  nodes?: number;
 };
 export async function compare(
   e: Engine,
@@ -141,6 +170,7 @@ export async function compare(
   return {
     lines,
     actual,
+    nodes,
     prior: previous?.lines,
     verified: !!previous && previous.lines[0].pv[0] === lines[0].pv[0],
   };
@@ -170,7 +200,12 @@ export async function explore(
   fen: string,
 ) {
   const g = new Chess(fen);
-  if (g.isGameOver()) return [];
+  if (
+    !g.moves().length ||
+    g.isInsufficientMaterial() ||
+    Number(fen.split(" ")[4]) >= 150
+  )
+    return [];
   return e.search(
     position(start, prefix),
     Math.min(g.moves().length, 3),

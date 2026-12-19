@@ -1,4 +1,5 @@
-import { mistakes, type PracticeSide } from "./practice.ts";
+import { categories, mistakes, type PracticeSide } from "./practice.ts";
+import { Branches, type BranchProps } from "./Branches.tsx";
 import { ratingPool } from "./rating.ts";
 import { useLayoutEffect, useRef } from "react";
 import { type Color } from "chess.js";
@@ -117,6 +118,8 @@ export function Summary({
   r,
   jump,
   side,
+  selected,
+  selectCategories,
   choose,
   practice,
   resume,
@@ -125,11 +128,13 @@ export function Summary({
   r: Report;
   jump: (ply: number) => void;
   side: PracticeSide;
+  selected: Grade[];
+  selectCategories: (grades: Grade[]) => void;
   choose: (value: PracticeSide) => void;
   practice: (queue: number[]) => void;
   resume?: () => void;
 }) {
-  const queue = mistakes(r.findings, side);
+  const queue = mistakes(r.findings, side, selected);
   const sides: Color[] = ["w", "b"];
   const percent = (v: number | null) => (v === null ? "–" : v.toFixed(1) + "%");
   const ratings = sides.map((c) =>
@@ -186,6 +191,32 @@ export function Summary({
               </button>
             ))}
           </div>
+          <details className="categories">
+            <summary>
+              {selected.length === categories.length
+                ? "All mistake types"
+                : selected.length + " of 6 mistake types"}
+            </summary>
+            <div>
+              {categories.map((grade) => (
+                <label key={grade}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(grade)}
+                    onChange={(e) =>
+                      selectCategories(
+                        e.target.checked
+                          ? [...selected, grade]
+                          : selected.filter((g) => g !== grade),
+                      )
+                    }
+                  />
+                  <Badge grade={grade} />
+                  {grade}
+                </label>
+              ))}
+            </div>
+          </details>
           <button
             className="secondary wide"
             disabled={!queue.length}
@@ -266,7 +297,9 @@ export function MoveList({
   ply,
   keys,
   jump,
+  tree,
 }: {
+  tree: BranchProps;
   g: Game;
   r: Report;
   ply: number;
@@ -278,7 +311,7 @@ export function MoveList({
     const box = el.current,
       node = box?.querySelector<HTMLElement>("[aria-current=true]");
     if (box && node) box.scrollTop = node.offsetTop - box.clientHeight / 2;
-  }, [ply, keys]);
+  }, [ply, keys, tree.active]);
   const rows = new Map<number, number[]>();
   g.turns.forEach((t, i) => {
     const row = rows.get(t.no) || [];
@@ -289,6 +322,9 @@ export function MoveList({
   const list = [...rows].filter(([, row]) => !keys || row.some(key));
   return (
     <div className="moveList" ref={el}>
+      {!keys && (
+        <Branches {...tree} paths={tree.paths.filter((v) => v.base === 0)} />
+      )}
       {!list.length && <p>No key moments found.</p>}
       {list.map(([n, row]) => (
         <div key={n}>
@@ -301,7 +337,7 @@ export function MoveList({
             ) : (
               <button
                 key={k}
-                aria-current={i + 1 === ply}
+                aria-current={!tree.active && i + 1 === ply}
                 onClick={() => jump(i + 1)}
               >
                 {g.turns[i].move.san}
@@ -309,6 +345,14 @@ export function MoveList({
               </button>
             );
           })}
+          {!keys &&
+            row.map((i) => (
+              <Branches
+                key={i}
+                {...tree}
+                paths={tree.paths.filter((v) => v.base === i + 1)}
+              />
+            ))}
         </div>
       ))}
     </div>

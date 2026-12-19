@@ -67,6 +67,57 @@ export function gameType(headers: Record<string, string>, providerSpeed = "") {
   }
   return speed ? speed[0].toUpperCase() + speed.slice(1) : "";
 }
+function validateStart(fen: string) {
+  const b = new Chess(fen);
+  const previous = opposite(b.turn());
+  const king = b.findPiece({ type: "k", color: previous })[0];
+  if (b.isAttacked(king, b.turn()))
+    throw Error(
+      "The player who just moved cannot be in check. Check king placement and whose turn it is.",
+    );
+  const rights = fen.split(/\s+/)[2];
+  for (const side of ["w", "b"] as const) {
+    const rank = side === "w" ? 1 : 8;
+    for (const [right, file] of [
+      ["K", "h"],
+      ["Q", "a"],
+    ]) {
+      if (!rights.includes(side === "w" ? right : right.toLowerCase()))
+        continue;
+      const k = b.get(("e" + rank) as Square),
+        r = b.get((file + rank) as Square);
+      if (
+        k?.type !== "k" ||
+        k.color !== side ||
+        r?.type !== "r" ||
+        r.color !== side
+      )
+        throw Error(
+          "Castling rights require the king and rook on their original squares.",
+        );
+    }
+  }
+}
+
+// FEN move counters are not part of a position's repetition identity.
+// chess.js emits the en passant target only if a legal capture exists.
+export function drawState(b: Chess, frames: string[]) {
+  const fen = b.fen(),
+    half = Number(fen.split(" ")[4]);
+  const key = fen.split(" ").slice(0, 4).join(" ") + " ";
+  const count = half >= 8 ? frames.filter((f) => f.startsWith(key)).length : 0;
+  const repeated = count >= 3;
+  const five = count >= 5;
+  const draw =
+    b.isInsufficientMaterial() ||
+    b.isStalemate() ||
+    ((five || half >= 150) && !b.isCheckmate());
+  return {
+    draw,
+    repeated,
+    claimable: !draw && (repeated || half >= 100) && !b.isCheckmate(),
+  };
+}
 export function parse(
   input: string,
   book = new Map<string, string>(),
@@ -98,6 +149,7 @@ export function parse(
   if (moves.some((m) => m.san === "--"))
     throw Error("Null moves are not supported.");
   const start = moves[0]?.before ?? g.fen();
+  validateStart(start);
   const clocks = new Map(
     g
       .getComments()
@@ -131,11 +183,21 @@ export function parse(
       clock: clocks.get(game.fen()),
       prefix,
       book: false,
-      draw: game.isDraw(),
+      ...drawState(game, frames),
     };
   });
   turns.forEach((t, i) => (t.book = i < bookEnd));
-  return { raw, fenOnly, headers, start, turns, frames, opening, history };
+  return {
+    raw,
+    analysis: fenOnly || headers.Result === "*",
+    fenOnly,
+    headers,
+    start,
+    turns,
+    frames,
+    opening,
+    history,
+  };
 }
 export type Game = ReturnType<typeof parse>;
 export type Turn = Game["turns"][number];

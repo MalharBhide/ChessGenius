@@ -196,7 +196,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.route("https://lichess.org/game/export/**", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").pop();
-    assert.equal(id, "abcDef12");
+    assert.equal(id, "r5gVgqIP");
     return route.fulfill({
       contentType: "application/x-chess-pgn",
       body: '[Event "Rated rapid game"]\n[Result "1-0"]\n\n1. f3 e5 2. g4 Nc6 1-0',
@@ -205,7 +205,7 @@ try {
   await click("Game link");
   await page
     .getByPlaceholder("https://…")
-    .fill("https://lichess.org/game/abcDef12wXyZ");
+    .fill("https://lichess.org/game/r5gVgqIPbfYM");
   await click("Analyze game");
   await page.getByText("Start review").waitFor();
   assert.match(await page.locator(".summary").innerText(), /Lichess Rapid/);
@@ -250,7 +250,10 @@ try {
   await page.getByText("Mistake 1 of 2").waitFor();
   await assertBottom("white");
   await reveal("e4");
-  assert.match(await page.locator(".retry").innerText(), /0 solved/);
+  assert.doesNotMatch(
+    await page.locator(".retry").innerText(),
+    /solved|skipped|assisted/i,
+  );
   await click("Hide best answer");
   await page.locator(".board .arrow").waitFor({ state: "detached" });
   await move("g2", "g4");
@@ -267,14 +270,23 @@ try {
   await click("Try again");
   await assertBottom("white");
   assert.equal(await page.locator(".answerPreview").count(), 0);
-  assert.match(await page.locator(".retry").innerText(), /1 solved/);
+  assert.equal(
+    await page.getByText("Next mistake", { exact: true }).count(),
+    1,
+  );
   await move("g2", "g4");
   await page.locator(".retry .Deadly").waitFor();
-  assert.match(await page.locator(".retry").innerText(), /1 solved/);
+  assert.equal(
+    await page.getByText("Next mistake", { exact: true }).count(),
+    1,
+  );
   await click("Try again");
   await move("e2", "e4");
   await page.locator(".retry .Best").waitFor();
-  assert.match(await page.locator(".retry").innerText(), /1 solved/);
+  assert.equal(
+    await page.getByText("Next mistake", { exact: true }).count(),
+    1,
+  );
 
   await click("Next mistake");
   await page.getByText("Mistake 2 of 2").waitFor();
@@ -290,8 +302,7 @@ try {
   await move("d8", "h4");
   await page.locator(".retry .Best").waitFor();
   await click("Finish practice");
-  await page.getByText("2 solved · 0 skipped").waitFor();
-  await click("Return to review");
+  await page.locator(".decision h2").waitFor();
   assert.match(await page.locator(".decision h2").innerText(), /e5/);
   await page.getByTitle("First position").click();
   await page.getByTitle("Next move").click();
@@ -305,6 +316,10 @@ try {
   await reveal("e4");
   await click("Skip");
   await page.getByText("Mistake 2 of 2").waitFor();
+  await assertBottom("black");
+  await click("Previous mistake");
+  await assertBottom("white");
+  await click("Skip");
   await assertBottom("black");
   assert.equal(await page.locator(".answerPreview").count(), 0);
   await click("Return to review");
@@ -407,7 +422,10 @@ try {
     .click();
   await page.locator(".board .arrow").waitFor({ state: "attached" });
   assert.match(await page.locator(".answerPreview b").innerText(), /4…/);
-  assert.match(await page.locator(".retry").innerText(), /0 solved/);
+  assert.doesNotMatch(
+    await page.locator(".retry").innerText(),
+    /solved|skipped|assisted/i,
+  );
   await shot("blackFirst");
   assert.deepEqual(faults, []);
   console.log("Passed both import fixtures, navigation and username storage");

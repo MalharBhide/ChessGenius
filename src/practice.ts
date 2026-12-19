@@ -1,6 +1,13 @@
 import { Chess, DEFAULT_POSITION, type Move } from "chess.js";
-import { offered, play, stage, type Game, type Turn } from "./game.ts";
-import { analyzeTurn, type Finding } from "./scoring.ts";
+import {
+  drawState,
+  offered,
+  play,
+  stage,
+  type Game,
+  type Turn,
+} from "./game.ts";
+import { analyzeTurn, type Finding, type Grade } from "./scoring.ts";
 import { compare, type Engine } from "./engine.ts";
 
 export type Variation = { base: number; path: Move[]; cursor: number };
@@ -16,6 +23,7 @@ export function variationTurns(
   const board = new Chess(g.start);
   const moves = g.history.slice(0, base);
   for (const uci of moves) play(board, uci);
+  const frames = g.frames.slice(0, base + 1);
   const san = g.turns.slice(0, base).map((t) => t.move.san);
   return path.map((move) => {
     const no = board.moveNumber(),
@@ -23,6 +31,7 @@ export function variationTurns(
       phase = stage(board, moves.length);
     const prefix = moves.join(" ");
     play(board, move.lan);
+    frames.push(board.fen());
     moves.push(move.lan);
     san.push(move.san);
     return {
@@ -33,7 +42,7 @@ export function variationTurns(
       prefix,
       clock: undefined,
       book: g.start === DEFAULT_POSITION && book.has(san.join(" ")),
-      draw: board.isDraw(),
+      ...drawState(board, frames),
     };
   });
 }
@@ -45,8 +54,32 @@ export async function liveFinding(
   start: string,
   turn: Turn,
   previousLoss = 0,
+  reference?: Finding,
 ) {
   const offeredPiece = turn.legal > 1 && offered(turn.move);
+  if (reference?.nodes) {
+    // The report already searched this exact position. Reuse the original
+    // choices, repeating its search budget if a different move needs scoring.
+    const actual = [...reference.lines, reference.actual].find(
+      (l) => l.pv[0] === turn.move.lan,
+    );
+    const evaluated =
+      actual ?? (await compare(engine, start, turn, reference.nodes)).actual;
+    return analyzeTurn(
+      turn,
+      {
+        lines: reference.lines,
+        actual: turn.draw
+          ? { ...evaluated, cp: 0, mate: undefined, expected: 0.5 }
+          : evaluated,
+        prior: reference.prior,
+        verified: reference.verified,
+        nodes: reference.nodes,
+      },
+      offeredPiece,
+      previousLoss,
+    );
+  }
   const first = await compare(engine, start, turn, 26000);
   const result = analyzeTurn(turn, first, offeredPiece, previousLoss);
   if (!result.verify) return result;
@@ -60,27 +93,31 @@ export type Retry = {
   index: number;
   drill: boolean;
   move?: Move;
-  skipped: number;
+
   flipped?: boolean;
   reveal?: boolean;
   solved?: boolean;
-  finished?: boolean;
 };
+export const categories: Grade[] = [
+  "Inaccurate",
+  "Foolish",
+  "Idiotic",
+  "Deadly",
+  "Miss",
+  "Fumble",
+];
 export function mistakes(
   findings: (Pick<Finding, "grade" | "side"> | undefined)[],
   side: PracticeSide,
+  selected: Grade[] = categories,
 ) {
   return findings.flatMap((f, i) =>
-    f &&
-    (side === "both" || f.side === side) &&
-    ["Inaccurate", "Foolish", "Idiotic", "Deadly", "Miss", "Fumble"].includes(
-      f.grade,
-    )
+    f && (side === "both" || f.side === side) && selected.includes(f.grade)
       ? [i]
       : [],
   );
 }
-// Replaying an exercise keeps any earned credit until the queue advances.
+// A redo should not lock the Next button after a successful attempt.
 export function replay(r: Retry, correct: boolean): Retry {
   return {
     ...r,
@@ -89,16 +126,11 @@ export function replay(r: Retry, correct: boolean): Retry {
     solved: correct || !!r.solved,
   };
 }
-export function advance(r: Retry, skip: boolean): Retry {
-  const last = r.index === r.queue.length - 1;
+export function advance(r: Retry, direction: 1 | -1): Retry {
   return {
-    ...r,
-    move: undefined,
-    solved: false,
-    flipped: undefined,
+    queue: r.queue,
+    drill: r.drill,
     reveal: false,
-    index: last ? r.index : r.index + 1,
-    skipped: r.skipped + Number(skip && !r.solved),
-    finished: last,
+    index: Math.max(0, Math.min(r.queue.length - 1, r.index + direction)),
   };
 }

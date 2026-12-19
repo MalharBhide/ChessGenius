@@ -44,14 +44,6 @@ export function exportGame(g: Game, r?: Report) {
   });
   return board.pgn();
 }
-export function share(g: Game) {
-  const input = g.fenOnly ? g.start : exportGame(g);
-  return (
-    location.href.split("#")[0] +
-    (g.fenOnly ? "#fen=" : "#pgn=") +
-    encodeURIComponent(input)
-  );
-}
 export function download(g: Game, r: Report) {
   const url = URL.createObjectURL(
     new Blob([exportGame(g, r)], { type: "application/x-chess-pgn" }),

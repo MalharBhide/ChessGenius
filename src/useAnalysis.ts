@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Move } from "chess.js";
-import { Engine, explore, position, type Line } from "./engine.ts";
+import { Engine, explore, compare, type Line } from "./engine.ts";
 import type { Game } from "./game.ts";
 import { retryResult, type Finding } from "./scoring.ts";
 import { variationTurns, liveFinding, type Variation } from "./practice.ts";
@@ -16,6 +16,7 @@ export function useAnalysis(
   prefix: string,
   gameOver: boolean,
   previousLoss: number,
+  reference?: Finding,
 ) {
   const [cache, save] = useState(() => new Map<Move, Finding>());
   const [replies, setReplies] = useState<{
@@ -47,7 +48,13 @@ export function useAnalysis(
           for (const t of turns) {
             let result = cache.get(t.move);
             if (!result) {
-              result = await liveFinding(worker, g.start, t, loss);
+              result = await liveFinding(
+                worker,
+                g.start,
+                t,
+                loss,
+                t === turns[0] ? reference : undefined,
+              );
               if (!active) return;
               const finding = result;
               save((old) => new Map(old).set(t.move, finding));
@@ -87,6 +94,7 @@ export function useAnalysis(
     gameOver,
     revision,
     previousLoss,
+    reference,
     book,
   ]);
   return {
@@ -125,13 +133,8 @@ export function useAttempt(
           const worker = (engine = new Engine());
           await worker.init();
           if (!active) return;
-          [extra] = await worker.search(
-            position(g.start, t.prefix),
-            1,
-            48000,
-            attempt.lan,
-            true,
-          );
+          extra = (await compare(worker, g.start, played, f.nodes ?? 26000))
+            .actual;
           if (extra?.pv[0] !== attempt.lan)
             throw Error("No evaluation for this move.");
         }

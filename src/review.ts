@@ -24,15 +24,7 @@ export function empty(): Report {
 export function review(g: Game, update: (r: Report) => void) {
   const total = g.turns.length;
   let closed = false;
-  const engines = Array.from(
-    {
-      length: Math.min(
-        total,
-        Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 3) - 1)),
-      ),
-    },
-    () => new Engine(),
-  );
+  const engines: Engine[] = [];
   const state = empty();
   const obs: Observation[] = [];
   const comps: Comparison[] = [];
@@ -75,10 +67,17 @@ export function review(g: Game, update: (r: Report) => void) {
         comps[i],
         offers[i],
         state.findings[i - 1]?.loss,
-        obs[i],
       );
   }
   async function start() {
+    const workers = Math.min(
+      total,
+      4,
+      Math.max(1, (navigator.hardwareConcurrency || 3) - 1),
+    );
+    // Keep partial allocations reachable by close() if worker creation fails.
+    for (let i = 0; i < workers; i++) engines.push(new Engine());
+
     await Promise.all(engines.map((e) => e.init()));
     const ids = g.turns.map((_, i) => i);
     const budget = Math.max(3500, Math.min(26000, Math.floor(1800000 / total)));
@@ -116,7 +115,6 @@ export function review(g: Game, update: (r: Report) => void) {
       decisions,
       async (e, i) => {
         obs[i] = await ratingEvidence(e, g, i);
-        regrade(i);
       },
       70,
       30,
