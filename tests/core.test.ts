@@ -99,7 +99,7 @@ test("positive labels need a second pass", () => {
     c = { lines: [best, line(-100)], actual: best, verified: true };
   assert.equal(analyzeTurn(t, c, false).grade, "Spectacular");
   assert.equal(analyzeTurn(t, c, true).grade, "Genius");
-  assert.equal(analyzeTurn(t, { ...c, verified: false }, true).grade, "Astute");
+  assert.equal(analyzeTurn(t, { ...c, verified: false }, true).grade, "Best");
 });
 test("UCI bounds, mates and root-side win draw loss", () => {
   assert.equal(
@@ -122,4 +122,104 @@ test("link validation", () => {
   assert.equal(gameLink("https://www.chess.com/game/live/1234").id, "1234");
   assert.equal(gameLink("https://lichess.org/abcDef12/black").id, "abcDef12");
   assert.throws(() => gameLink("https://chess.com.bad.test/game/live/1"));
+});
+
+import { gameType } from "../src/game.ts";
+import { ratingPool } from "../src/rating.ts";
+import { retryResult } from "../src/scoring.ts";
+import { exportGame } from "../src/export.ts";
+
+test("Lichess web, app, analysis and export URLs strip private suffixes", () => {
+  for (const url of [
+    "https://lichess.org/game/abcDef12wXyZ",
+    "lichess.org/abcDef12/black#12",
+    "https://www.lichess.org/analysis/game/abcDef12/white",
+    "https://lichess.org/game/export/abcDef12.pgn?clocks=true",
+    "https://lichess.org/analysis/abcDef12",
+    "https://lichess.org/embed/game/abcDef12",
+  ]) {
+    assert.equal(gameLink(url).id, "abcDef12");
+  }
+  assert.throws(() =>
+    gameLink("https://lichess.org.bad.example/game/abcDef12"),
+  );
+  assert.throws(() => gameLink("https://lichess.org/study/abcDef12"));
+});
+test("game speed, pool and PGN share roundtrip", () => {
+  for (const [TimeControl, label] of [
+    ["60+1", "Bullet"],
+    ["180+0", "Blitz"],
+    ["120+12", "Rapid"],
+    ["1/86400", "Daily"],
+  ]) {
+    assert.equal(gameType({ TimeControl }), label);
+  }
+  assert.equal(
+    gameType({ Event: "Rated rapid game", TimeControl: "60+0" }),
+    "Rapid",
+  );
+  assert.equal(
+    gameType({ Site: "https://lichess.org/abcDef12", TimeControl: "1500+0" }),
+    "Classical",
+  );
+  assert.equal(gameType({}), "");
+  const g = parse(opera, book, false, "rapid", "Chess.com");
+  const copy = parse(exportGame(g));
+  assert.equal(copy.headers.GamePlatform, "Chess.com");
+  assert.equal(copy.headers.GameSpeed, "Rapid");
+  assert.equal(ratingPool(2080, "Chess.com", "Blitz").value, 2000);
+  assert.equal(ratingPool(2080, "Lichess", "Blitz").value, 2080);
+  assert.equal(ratingPool(2080, "Lichess", "Rapid").value, 2170);
+  assert.equal(ratingPool(2080, "Chess.com", "Rapid").value, 2000);
+  assert.equal(ratingPool(1800, "Chess.com", "Daily").baseline, true);
+  assert.equal(ratingPool(800, "Lichess", "Bullet").baseline, true);
+  assert.equal(ratingPool(null, "Lichess", "Rapid").value, null);
+});
+test("critical saves qualify, unstable gaps and overwhelming alternatives do not", () => {
+  const best = line(0, "e2e4"),
+    other = line(-400);
+  const save = { lines: [best, other], actual: best, verified: true };
+  assert.equal(analyzeTurn(t, save, false).grade, "Spectacular");
+  assert.equal(
+    analyzeTurn(t, { ...save, prior: [best, line(-10)] }, false).grade,
+    "Best",
+  );
+  const winning = line(1400, "e2e4");
+  assert.equal(
+    analyzeTurn(
+      t,
+      { ...save, lines: [winning, line(700)], actual: winning },
+      true,
+    ).grade,
+    "Best",
+  );
+  assert.equal(
+    analyzeTurn(
+      t,
+      { ...save, lines: [line(1400), winning], actual: winning },
+      true,
+    ).grade,
+    "Smart",
+  );
+  assert.equal(
+    offered(parse("1. e4 d5 2. exd5 Qxd5 3. Nc3 Qe5+ 4. Be2").turns[2].move),
+    false,
+  );
+});
+test("retry accepts only Best, Spectacular and Genius", () => {
+  const best = line(0, "e2e4");
+  const c = { lines: [best, line(-10)], actual: best, verified: true };
+  assert.equal(retryResult(t, c, t.move), "Best");
+  assert.equal(retryResult(t, c, new Chess().move("d4")), undefined);
+  assert.equal(retryResult(t, c, new Chess().move("a3")), undefined);
+  assert.equal(
+    retryResult(t, { ...c, lines: [best, line(-400)] }, t.move),
+    "Spectacular",
+  );
+  const q = game.turns[30],
+    queen = line(900, q.move.lan, 2);
+  assert.equal(
+    retryResult(q, { ...c, actual: queen, lines: [queen, line(0)] }, q.move),
+    "Genius",
+  );
 });

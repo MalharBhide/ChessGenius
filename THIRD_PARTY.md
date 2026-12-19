@@ -7,6 +7,8 @@
 - The interactive board uses default SVG renderers from react-chessboard. Standard chess piece designs are based on the work of [Cburnett](https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces_by_Cburnett), used under GPL terms.
 - [Chess.com PubAPI](https://www.chess.com/news/view/published-data-api) and [Lichess API](https://lichess.org/api) provide optional imports. This project is independent and is not sponsored or endorsed by those platforms.
 
+- [ChessGoals rating comparison](https://chessgoals.com/rating-comparison/) provides the cross-pool reference values for the experimental rating conversion in src/rating.ts.
+
 ## Bundled package licenses
 
 ### chess.js

@@ -1,11 +1,11 @@
 import type { Comparison, Line } from "./engine.ts";
-import type { Phase, Turn } from "./game.ts";
+import { offered, type Phase, type Turn } from "./game.ts";
 import type { Observation } from "./rating.ts";
-import type { Color } from "chess.js";
+import type { Color, Move } from "chess.js";
 export const labels = [
   "Genius",
   "Spectacular",
-  "Astute",
+  "Best",
   "Smart",
   "Decent",
   "Textbook",
@@ -57,26 +57,48 @@ export function analyzeTurn(
   const accuracy = obs
     ? quality(obs.bestLine, obs.playedLine, forced)
     : quality(best, actual, forced);
+  // The thresholds below are independent approximations. Check the
+  // strongest *other* move even when a sacrifice ranks second.
+  const rival = lines.find((l) => l.pv[0] !== t.move.lan);
   const isSac =
     investment &&
     loss <= 0.02 &&
     expected(actual) >= 0.46 &&
-    !!lines[1] &&
-    expected(lines[1]) < 0.9;
-  const only =
-    top && gap >= 0.12 && expected(best) > 0.6 && !t.move.san.endsWith("#");
+    !!rival &&
+    expected(rival) < 0.8 &&
+    !t.draw;
+  const decisive = (choices: Line[]) => {
+    if (choices.length < 2) return false;
+    const first = expected(choices[0]),
+      second = expected(choices[1]);
+    return (
+      first - second >= 0.12 &&
+      ((first >= 0.65 && second < 0.6) || (first >= 0.46 && second < 0.36))
+    );
+  };
+  const only = top && !t.move.san.endsWith("#") && decisive(lines);
+  const stableOnly = !c.prior || decisive(c.prior);
+  const stableOffer =
+    !c.prior ||
+    (c.prior.some(
+      (l) =>
+        l.pv[0] === t.move.lan &&
+        expected(l) >= 0.46 &&
+        expected(c.prior![0]) - expected(l) <= 0.03,
+    ) &&
+      c.prior.every((l) => l.pv[0] === t.move.lan || expected(l) < 0.8));
   const lostMate = (best.mate ?? 0) > 0 && (actual.mate ?? 0) <= 0;
   const allowedMate = (actual.mate ?? 0) < 0 && (best.mate ?? 0) >= 0;
   const verify =
-    !forced && (lostMate || allowedMate || isSac || only || loss >= 0.04);
+    !forced && (lostMate || allowedMate || isSac || only || loss > 0.02);
   let grade: Grade;
   if (forced) grade = "Forced";
   else if (allowedMate) grade = "Deadly";
   else if (lostMate) grade = "Fumble";
   else if (t.book && loss < 0.05) grade = "Textbook";
-  else if (verified && isSac) grade = "Genius";
-  else if (verified && only) grade = "Spectacular";
-  else if (top) grade = "Astute";
+  else if (verified && isSac && stableOffer) grade = "Genius";
+  else if (verified && only && stableOnly) grade = "Spectacular";
+  else if (top) grade = "Best";
   else if (
     previousLoss >= 0.1 &&
     expected(best) >= 0.65 &&
@@ -100,6 +122,18 @@ export function analyzeTurn(
   };
 }
 export type Finding = ReturnType<typeof analyzeTurn>;
+export function retryResult(t: Turn, comparison: Comparison, move: Move) {
+  const actual = comparison.lines.find((l) => l.pv[0] === move.lan);
+  if (!actual) return;
+  const { grade } = analyzeTurn(
+    { ...t, move, book: false, draw: false },
+    { ...comparison, actual },
+    offered(move),
+  );
+  return grade === "Genius" || grade === "Spectacular" || grade === "Best"
+    ? grade
+    : undefined;
+}
 export function accuracy(
   findings: (Finding | undefined)[],
   side: Color,

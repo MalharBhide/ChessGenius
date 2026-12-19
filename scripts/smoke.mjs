@@ -148,6 +148,78 @@ try {
     await page.evaluate(() => Object.keys(localStorage).sort()),
     ["cg.username.Chess.com", "cg.username.Lichess"],
   );
+  const square = (name) =>
+    page.locator('.board .square[aria-label^="' + name + '"]');
+  async function move(from, to) {
+    await square(from).click();
+    await square(to).click();
+  }
+  await page.getByTitle("Home", { exact: true }).click();
+  await page.getByTitle("Light mode").click();
+  await page.getByTitle("Board settings").click();
+  await click("Ocean");
+  await page.getByTitle("Close").click();
+  await page.reload();
+  await page.getByTitle("Dark mode").waitFor();
+  assert.match(await square("a1").getAttribute("style"), /101, 146, 174/);
+  assert.equal(
+    await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    "rgb(249, 249, 253)",
+  );
+  await shot("light");
+  await page.setViewportSize({ width: 375, height: 810 });
+  await shot("mobile");
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.route("https://lichess.org/game/export/**", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").pop();
+    assert.equal(id, "abcDef12");
+    return route.fulfill({
+      contentType: "application/x-chess-pgn",
+      body: '[Event "Rated rapid game"]\n[Result "1-0"]\n\n1. f3 e5 2. g4 Nc6 1-0',
+    });
+  });
+  await click("Game link");
+  await page
+    .getByPlaceholder("https://…")
+    .fill("https://lichess.org/game/abcDef12wXyZ");
+  await click("Analyze game");
+  await page.getByText("Start review").waitFor();
+  assert.match(await page.locator(".summary").innerText(), /Lichess Rapid/);
+  assert.equal(await page.getByRole("button", { name: "Overview" }).count(), 0);
+  await click("Start review");
+  await page.getByTitle("Last position").click();
+  const before = await page.locator(".decision h2").innerText();
+  assert.match(before, /Nc6/);
+  await page.locator(".decision button").click();
+  await move("b8", "c6");
+  await square("c6").locator(".wrong").waitFor({ state: "attached" });
+  assert.match(await square("c6").getAttribute("aria-label"), /black knight/);
+  await shot("retry");
+  await click("Try again");
+  await move("d8", "h4");
+  await page.locator(".retry .Best").waitFor();
+  await click("Return to review");
+  assert.equal(await page.locator(".decision h2").innerText(), before);
+  await page.getByTitle("Previous move").click();
+  await move("d8", "h4");
+  await page.getByText("Game over").waitFor();
+  await page.getByTitle("Undo move").click();
+  await page.getByTitle("Redo move").click();
+  await page.getByText("Game over").waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await move("g8", "f6");
+  await page.getByTitle("Undo move").click();
+  await page.getByText("Qh4#", { exact: true }).first().click();
+  await click("Return to game");
+  assert.match(await page.locator(".decision h2").innerText(), /g4/);
+  await page.setViewportSize({ width: 375, height: 810 });
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await shot("phoneReview");
+  console.log(
+    "Passed theme persistence, mobile, direct link, retry and variation tests",
+  );
+
   assert.deepEqual(faults, []);
   console.log("Passed both import fixtures, navigation and username storage");
 } catch (e) {

@@ -115,7 +115,12 @@ export class Engine {
 export function position(start: string, prefix: string) {
   return "position fen " + start + (prefix ? " moves " + prefix : "");
 }
-export type Comparison = { lines: Line[]; actual: Line; verified: boolean };
+export type Comparison = {
+  lines: Line[];
+  actual: Line;
+  verified: boolean;
+  prior?: Line[];
+};
 export async function compare(
   e: Engine,
   start: string,
@@ -124,7 +129,9 @@ export async function compare(
   previous?: Comparison,
 ): Promise<Comparison> {
   const cmd = position(start, t.prefix);
-  const lines = await e.search(cmd, Math.min(t.legal, 3), nodes);
+  // Each worker sees a different move order. Reset search history per root so
+  // scheduling cannot change the grade. Keep the restricted search warm.
+  const lines = await e.search(cmd, Math.min(t.legal, 3), nodes, "", true);
   const played = t.move.lan;
   let actual = lines.find((l) => l.pv[0] === played);
   if (!actual)
@@ -134,6 +141,7 @@ export async function compare(
   return {
     lines,
     actual,
+    prior: previous?.lines,
     verified: !!previous && previous.lines[0].pv[0] === lines[0].pv[0],
   };
 }

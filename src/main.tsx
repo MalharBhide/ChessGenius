@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { Chess, type Move } from "chess.js";
+import { Chess, DEFAULT_POSITION, type Move } from "chess.js";
 import {
   Settings2,
   Share2,
@@ -16,6 +16,12 @@ import {
   Pause,
   ArrowUpDown,
   Undo2,
+  Redo2,
+  House,
+  Sun,
+  Moon,
+  GitBranch,
+  ChartNoAxesCombined,
   RotateCcw,
   Check,
   Cpu,
@@ -33,7 +39,7 @@ import { opera, openingIndex, parse, play, type Game } from "./game.ts";
 import { opposite } from "./game.ts";
 import { Engine, explore, type Line } from "./engine.ts";
 import { empty, review } from "./review.ts";
-import { important } from "./scoring.ts";
+import { important, retryResult, type Grade } from "./scoring.ts";
 import { download, share } from "./export.ts";
 import { Importer } from "./Importer.tsx";
 import { Board, Player, themes } from "./Board.tsx";
@@ -55,7 +61,29 @@ const book = openingIndex(
     }),
   ).join("\n"),
 );
-const demo = parse(opera, book);
+const start = parse(DEFAULT_POSITION, book, true);
+type Variation = { base: number; path: Move[]; cursor: number };
+type Retry = { move?: Move; grade?: Grade };
+function preference(key: string) {
+  try {
+    return localStorage.getItem("cg." + key) || "";
+  } catch {
+    return "";
+  }
+}
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem("cg." + key, value);
+  } catch {}
+}
+function setAppearance(value: string) {
+  document.documentElement.dataset.mode = value;
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", value === "light" ? "#ffffff" : "#171822");
+}
+setAppearance(preference("mode") === "light" ? "light" : "dark");
+
 function shared() {
   try {
     const [k, v] = location.hash.slice(1).split("=");
@@ -88,21 +116,30 @@ function sound(genius = false) {
   } catch {}
 }
 function App() {
-  const [g, setGame] = useState<Game>(initial || demo),
+  const [g, setGame] = useState<Game>(initial || start),
     [r, report] = useState(empty),
     [seed, rerun] = useState(0);
   const [mode, setMode] = useState<Mode>(
     initial ? (initial.fenOnly ? "review" : "summary") : "home",
   );
-  const [ply, setPly] = useState(initial ? 0 : 31),
+  const [ply, setPly] = useState(initial?.turns.length || 0),
     [flip, setFlip] = useState(false),
-    [theme, style] = useState<keyof typeof themes>("Forest");
+    [theme, style] = useState<keyof typeof themes>(() => {
+      const name = preference("board");
+      return Object.hasOwn(themes, name)
+        ? (name as keyof typeof themes)
+        : "Forest";
+    }),
+    [light, setLight] = useState(
+      document.documentElement.dataset.mode === "light",
+    );
   const [keys, keyMode] = useState(false),
     [auto, run] = useState(false),
     [audio, mute] = useState(false),
     [arrows, toggle] = useState(true);
-  const [retry, setRetry] = useState(""),
-    [branch, branchTo] = useState<Move[]>([]),
+  const [retry, setRetry] = useState<Retry>(),
+    [variation, branchTo] = useState<Variation>(),
+    [paths, setPaths] = useState<Variation[]>([]),
     [hover, focus] = useState("");
   const [live, setLive] = useState<Line[]>([]),
     [problem, fail] = useState(""),
@@ -111,18 +148,40 @@ function App() {
     );
   const modal = useRef<HTMLDialogElement>(null),
     [sharing, setSharing] = useState(false);
+  const previousMode = useRef<Mode>("review");
+  const panel = useRef<HTMLElement>(null);
+  const retryScroll = useRef<
+    { panel: number; list: number; window: number } | undefined
+  >(undefined);
+  useLayoutEffect(() => {
+    const pos = retryScroll.current;
+    if (retry || !pos) return;
+    retryScroll.current = undefined;
+    if (mode !== "review") return;
+    const frame = requestAnimationFrame(() => {
+      const list = panel.current?.querySelector<HTMLElement>(".moveList");
+      if (list) list.scrollTop = pos.list;
+      if (panel.current) panel.current.scrollTop = pos.panel;
+      window.scrollTo(0, pos.window);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [retry, mode]);
   const importing = mode === "home" || mode === "import";
-  const variation = branch.length > 0,
-    idx = ply - 1,
+  const idx = ply - 1,
     total = g.turns.length;
   const turn = g.turns[idx],
     current = r.findings[idx];
-  // Keep the reviewed ply selected while exploring either side of that move.
-  const replacesMove = variation && branch[0].before === g.frames[idx];
-  const base = retry || replacesMove ? idx : ply;
-  const fen = branch.at(-1)?.after || g.frames[base];
+  const intervention = mode === "summary" && !r.done && !r.slow && !r.error;
+  const base = retry ? idx : (variation?.base ?? ply);
+  const branch = variation?.path.slice(0, variation.cursor) || [];
+  const fen = retry?.move?.after || branch.at(-1)?.after || g.frames[base];
+  const prefix = g.history
+    .slice(0, base)
+    .concat(branch.map((m) => m.lan))
+    .join(" ");
   const side = flip ? "b" : "w";
-  const free = variation || g.fenOnly || (ply === 0 && !retry);
+  const free =
+    mode === "review" && !retry && (!!variation || g.fenOnly || ply === 0);
   const gameOver = new Chess(fen).isGameOver();
   const lines = free ? live : current?.lines || [];
   const position = free ? fen : turn?.move.before || fen;
@@ -149,17 +208,7 @@ function App() {
       () =>
         e
           .init()
-          .then(() =>
-            explore(
-              e,
-              g.start,
-              g.history
-                .slice(0, base)
-                .concat(branch.map((m) => m.lan))
-                .join(" "),
-              fen,
-            ),
-          )
+          .then(() => explore(e, g.start, prefix, fen))
           .then((x) => {
             if (active) setLive(x);
           })
@@ -174,7 +223,7 @@ function App() {
       active = false;
       e.close();
     };
-  }, [g, fen, free, seed]);
+  }, [g, fen, prefix, free, seed]);
   useEffect(() => {
     if (notice) {
       const id = setTimeout(() => toast(""), 3500);
@@ -182,8 +231,8 @@ function App() {
     }
   }, [notice]);
   function reset() {
-    setRetry("");
-    branchTo([]);
+    setRetry(undefined);
+    branchTo(undefined);
     focus("");
     run(false);
   }
@@ -193,7 +242,17 @@ function App() {
     setPly(n);
     if (audio) sound(r.findings[n - 1]?.grade === "Genius");
   }
+  function seek(cursor: number) {
+    if (!variation) return;
+    branchTo({
+      ...variation,
+      cursor: Math.max(0, Math.min(variation.path.length, cursor)),
+    });
+  }
   function step(dir: number, again = false) {
+    if (variation) return seek(variation.cursor + dir);
+    if (retry || g.fenOnly || intervention || importing) return;
+
     let next = ply + dir;
     if (keys && mode === "review")
       while (
@@ -208,13 +267,15 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
+        importing ||
+        intervention ||
         modal.current?.open ||
         (e.target as HTMLElement)?.closest(
           "input,textarea,select,[contenteditable=true]",
         )
       )
         return;
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (!retry && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
         step(e.key === "ArrowRight" ? 1 : -1);
       }
@@ -227,58 +288,76 @@ function App() {
       clearTimeout(clock);
     };
   });
-  function open(raw: string, fenOnly = false, black = false) {
-    const game = parse(raw, book, fenOnly);
+  function loadGame(game: Game, black = false, home = false) {
+    retryScroll.current = undefined;
     history.replaceState(null, "", location.pathname + location.search);
     reset();
+    setPaths([]);
     setFlip(black);
+    report(empty());
     setGame(game);
-    setPly(fenOnly ? 0 : game.turns.length);
+    setPly(game.turns.length);
     keyMode(false);
-    setMode(fenOnly ? "review" : "summary");
+    setMode(home ? "home" : game.fenOnly ? "review" : "summary");
+    window.scrollTo(0, 0);
   }
-  function attempt(m: Move) {
-    if (retry) {
-      if (m.lan === current?.lines[0].pv[0]) {
-        setRetry("");
-        toast("You found the top move!");
-        if (audio) sound(true);
-      } else {
-        setRetry("Try again. Find the top move.");
-        return;
-      }
-    }
+  function home() {
+    loadGame(start, false, true);
+  }
+  function open(
+    raw: string,
+    fenOnly = false,
+    black = false,
+    speed = "",
+    platform = "",
+  ) {
+    loadGame(parse(raw, book, fenOnly, speed, platform), black);
+  }
+  function startLine(origin: number, path: Move[]) {
+    const next = { base: origin, path, cursor: path.length };
+    branchTo(next);
+    const sameStart = (v: Variation) =>
+      v.base === origin &&
+      v.path.slice(0, path.length).every((m, i) => m.lan === path[i].lan);
+    setPaths((old) =>
+      old.some((v) => sameStart(v) && v.path.length >= path.length)
+        ? old
+        : [...old.filter((v) => !sameStart(v)), next],
+    );
     run(false);
-    branchTo([...branch, m]);
     focus("");
     setMode("review");
   }
+  function attempt(m: Move) {
+    if (intervention) return;
+    if (retry) {
+      if (!current || retry.move) return;
+      const grade = retryResult(turn, current, m);
+      setRetry({ move: m, grade });
+      if (audio) sound(!!grade);
+      return;
+    }
+    if (!variation && g.history[ply] === m.lan) return jump(ply + 1);
+    startLine(base, [...branch, m]);
+  }
   function tryLine(uci: string) {
     const m = play(new Chess(position), uci);
-    if (!free) {
-      branchTo([m]);
-      run(false);
-      focus("");
-    } else attempt(m);
+    if (free) attempt(m);
+    else startLine(idx, [m]);
   }
-  const intervention = mode === "summary" && !r.done && !r.slow && !r.error;
-  const last = branch.at(-1) || g.turns[base - 1]?.move;
-  const grade = !retry && !variation && current?.grade;
+  const last = retry?.move || branch.at(-1) || g.turns[base - 1]?.move;
+  const grade = retry ? retry.grade : variation ? undefined : current?.grade;
+  const alternatives = paths.filter(
+    (v) =>
+      v.base === base &&
+      v.path.length > branch.length &&
+      branch.every((m, i) => v.path[i].lan === m.lan),
+  );
   return (
     <>
       <nav>
         <div className="navInner">
-          <button
-            className="logo"
-            onClick={() => {
-              reset();
-              setMode("home");
-              setGame(demo);
-              setPly(31);
-              setFlip(false);
-              history.replaceState(null, "", location.pathname);
-            }}
-          >
+          <button className="logo" aria-label="ChessGenius home" onClick={home}>
             <img src="./logo.svg" alt="" />
             <span>
               Chess<em>Genius</em>
@@ -288,11 +367,29 @@ function App() {
             <span className="engine">
               <i /> Stockfish 19
             </span>
+            {mode !== "home" && (
+              <button onClick={home} title="Home">
+                <House />
+                <span className="homeText">Home</span>
+              </button>
+            )}
+            <button
+              title={light ? "Dark mode" : "Light mode"}
+              onClick={() => {
+                const value = light ? "dark" : "light";
+                setAppearance(value);
+                save("mode", value);
+                setLight(!light);
+              }}
+            >
+              {light ? <Moon /> : <Sun />}
+            </button>
             {!importing && (
               <button
                 className="smallPrimary"
                 onClick={() => {
                   reset();
+                  previousMode.current = mode;
                   setMode("import");
                 }}
               >
@@ -321,119 +418,162 @@ function App() {
           </div>
         </div>
       </nav>
-      <main>
-        <div className="left">
-          <Player g={g} side={opposite(side)} ply={base} variation={branch} />
-          <div className="stage">
-            <div
-              className={"bar " + (flip ? "flipped" : "")}
-              title="White evaluation"
-            >
-              <div style={{ height: (retry ? 50 : progress) + "%" }} />
-              <b className={cp >= 0 ? "positive" : ""}>
-                {retry ? "?" : fmt(score, white).replace(/[+−]/, "")}
-              </b>
-            </div>
-            <Board
-              key={fen + retry}
-              {...{ fen, flip, theme, last, move: attempt }}
-              arrow={guide}
-              grade={grade || undefined}
-            />
-          </div>
-          <Player g={g} side={side} ply={base} variation={branch} />
-          <div className="controls">
-            <button title="Flip board" onClick={() => setFlip(!flip)}>
-              <ArrowUpDown />
-            </button>
-            {!g.fenOnly && (
-              <>
-                <button
-                  title="First position"
-                  onClick={() => jump(0)}
-                  disabled={!ply}
-                >
-                  <ChevronFirst />
-                </button>
-                <button
-                  title="Previous move"
-                  onClick={() => step(-1)}
-                  disabled={!ply}
-                >
-                  <ChevronLeft />
-                </button>
-                <button
-                  title={auto ? "Pause" : "Play moves"}
-                  onClick={() => {
-                    if (ply === total) setPly(0);
-                    setMode("review");
-                    reset();
-                    run(!auto);
-                  }}
-                >
-                  {auto ? <Pause /> : <Play />}
-                </button>
-                <button
-                  title="Next move"
-                  onClick={() => step(1)}
-                  disabled={ply === total}
-                >
-                  <ChevronRight />
-                </button>
-                <button
-                  title="Last position"
-                  onClick={() => jump(total)}
-                  disabled={ply === total}
-                >
-                  <ChevronLast />
-                </button>
-              </>
-            )}
-            <button
-              title={arrows ? "Hide arrow" : "Show arrow"}
-              onClick={() => toggle(!arrows)}
-            >
-              {arrows ? <Eye /> : <EyeOff />}
-            </button>
-          </div>
+      {mode === "home" && (
+        <div className="intro">
+          <h1>
+            Find your <em>best moves.</em>
+          </h1>
+          <p>
+            Review Chess.com and Lichess games with Stockfish 19. Compare three
+            lines and replay the moments that changed the game.
+          </p>
         </div>
-        <aside key={mode}>
+      )}
+      <main className={importing ? "landing" : ""}>
+        {importing ? (
+          <div className="left">
+            <div className="stage">
+              <Board
+                fen={DEFAULT_POSITION}
+                flip={false}
+                theme={theme}
+                move={(m) => {
+                  loadGame(start);
+                  startLine(0, [m]);
+                }}
+              />
+            </div>
+            <button className="link launch" onClick={() => loadGame(start)}>
+              <GitBranch /> Open analysis board <ArrowRight />
+            </button>
+          </div>
+        ) : (
+          <div className="left">
+            <Player g={g} side={opposite(side)} ply={base} variation={branch} />
+            <div className="stage">
+              <div
+                className={"bar " + (flip ? "flipped" : "")}
+                title="White evaluation"
+              >
+                <div style={{ height: (retry ? 50 : progress) + "%" }} />
+                <b className={cp >= 0 ? "positive" : ""}>
+                  {retry ? "?" : fmt(score, white).replace(/[+−]/, "")}
+                </b>
+              </div>
+              <Board
+                key={fen + String(!!retry)}
+                wrong={!!retry?.move && !retry.grade}
+                locked={intervention || !!retry?.move}
+                {...{ fen, flip, theme, last, move: attempt }}
+                arrow={guide}
+                grade={grade}
+              />
+            </div>
+            <Player g={g} side={side} ply={base} variation={branch} />
+            <div className="controls">
+              <button title="Flip board" onClick={() => setFlip(!flip)}>
+                <ArrowUpDown />
+              </button>
+              {variation && (
+                <>
+                  <button
+                    title="Undo move"
+                    disabled={!variation.cursor}
+                    onClick={() => seek(variation.cursor - 1)}
+                  >
+                    <Undo2 />
+                  </button>
+                  <button
+                    title="Redo move"
+                    disabled={variation.cursor === variation.path.length}
+                    onClick={() => seek(variation.cursor + 1)}
+                  >
+                    <Redo2 />
+                  </button>
+                </>
+              )}
+              {!retry && !variation && !intervention && !g.fenOnly && (
+                <>
+                  <button
+                    title="First position"
+                    onClick={() => jump(0)}
+                    disabled={!ply}
+                  >
+                    <ChevronFirst />
+                  </button>
+                  <button
+                    title="Previous move"
+                    onClick={() => step(-1)}
+                    disabled={!ply}
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <button
+                    title={auto ? "Pause" : "Play moves"}
+                    onClick={() => {
+                      if (ply === total) setPly(0);
+                      setMode("review");
+                      reset();
+                      run(!auto);
+                    }}
+                  >
+                    {auto ? <Pause /> : <Play />}
+                  </button>
+                  <button
+                    title="Next move"
+                    onClick={() => step(1)}
+                    disabled={ply === total}
+                  >
+                    <ChevronRight />
+                  </button>
+                  <button
+                    title="Last position"
+                    onClick={() => jump(total)}
+                    disabled={ply === total}
+                  >
+                    <ChevronLast />
+                  </button>
+                </>
+              )}
+              {!retry && !intervention && (
+                <button
+                  title={arrows ? "Hide arrow" : "Show arrow"}
+                  onClick={() => toggle(!arrows)}
+                >
+                  {arrows ? <Eye /> : <EyeOff />}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        <aside ref={panel} key={mode}>
           {importing ? (
             <Importer
               open={open}
-              demo={() => {
-                reset();
-                setGame(demo);
-                setFlip(false);
-                keyMode(false);
-                setMode("summary");
-                setPly(31);
-                history.replaceState(null, "", location.pathname);
-              }}
-              back={mode === "import" ? () => setMode("review") : undefined}
+              demo={() => open(opera)}
+              back={
+                mode === "import"
+                  ? () => setMode(previousMode.current)
+                  : undefined
+              }
             />
           ) : (
             <>
               <div className="toolbar">
-                <button
-                  disabled={g.fenOnly}
-                  onClick={() => {
-                    reset();
-                    setMode("summary");
-                  }}
-                  className="link"
-                >
-                  {mode === "review" && !g.fenOnly ? (
-                    <>
-                      <ArrowLeft />
-                      Report
-                    </>
-                  ) : g.fenOnly ? (
-                    "Position"
-                  ) : (
-                    "Overview"
-                  )}
-                </button>
+                {mode === "review" && !g.fenOnly ? (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      reset();
+                      setMode("summary");
+                    }}
+                  >
+                    <ArrowLeft />
+                    Report
+                  </button>
+                ) : (
+                  <span>{g.fenOnly ? "Position" : "Overview"}</span>
+                )}
                 <div>
                   <button
                     title="Share game"
@@ -482,15 +622,7 @@ function App() {
                   </header>
                   <progress value={r.progress} max={100} />
                   {intervention && (
-                    <>
-                      <p>Stockfish is checking {total} moves on this device.</p>
-                      <button
-                        className="secondary wide"
-                        onClick={() => jump(1)}
-                      >
-                        Explore while you wait
-                      </button>
-                    </>
+                    <p>Stockfish is checking {total} moves on this device.</p>
                   )}
                 </div>
               )}
@@ -503,19 +635,50 @@ function App() {
                       {variation
                         ? "Variation"
                         : retry
-                          ? "Try again"
+                          ? "Retry"
                           : g.fenOnly
                             ? "Analysis board"
-                            : g.opening || "Standard chess"}
+                            : [
+                                g.headers.GameSpeed,
+                                g.opening || "Standard chess",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
                     </div>
                     {retry ? (
-                      <>
-                        <h2>{retry}</h2>
-                        <p>{fen.includes(" w ") ? "White" : "Black"} to move</p>
-                        <button className="secondary" onClick={reset}>
-                          Reveal answer
+                      <div className="retry" aria-live="polite">
+                        <h2>
+                          {retry.move ? (
+                            <>
+                              {retry.grade && <Badge grade={retry.grade} />}{" "}
+                              {retry.move.san} · {retry.grade || "Incorrect"}
+                            </>
+                          ) : (
+                            "Find the best move"
+                          )}
+                        </h2>
+                        {!retry.move && (
+                          <p>
+                            {turn.move.color === "w" ? "White" : "Black"} to
+                            move
+                          </p>
+                        )}
+                        {retry.move && !retry.grade && (
+                          <button
+                            className="primary wide"
+                            onClick={() => setRetry({})}
+                          >
+                            <RotateCcw /> Try again
+                          </button>
+                        )}
+                        <button
+                          className={retry.grade ? "primary wide" : "link wide"}
+                          onClick={reset}
+                        >
+                          <ArrowLeft />
+                          Return to review
                         </button>
-                      </>
+                      </div>
                     ) : (
                       <>
                         {free ? (
@@ -527,14 +690,6 @@ function App() {
                                   ? "White to move"
                                   : "Black to move"}
                             </h2>
-                            {variation && (
-                              <button
-                                title="Undo move"
-                                onClick={() => branchTo(branch.slice(0, -1))}
-                              >
-                                <Undo2 />
-                              </button>
-                            )}
                           </header>
                         ) : (
                           <header className="decision">
@@ -549,27 +704,84 @@ function App() {
                                 {current.grade}
                               </strong>
                             )}
-                            {current && current.loss > 0.02 && (
-                              <button
-                                className="link"
-                                onClick={() => {
-                                  run(false);
-                                  setRetry("Find the best move");
-                                }}
-                              >
-                                <RotateCcw /> Retry
-                              </button>
-                            )}
+                            {current &&
+                              turn.legal > 1 &&
+                              (current.loss > 0.02 ||
+                                current.grade === "Fumble" ||
+                                current.grade === "Deadly") && (
+                                <button
+                                  className="link"
+                                  onClick={() => {
+                                    run(false);
+                                    focus("");
+                                    retryScroll.current = {
+                                      panel: panel.current?.scrollTop || 0,
+                                      list:
+                                        panel.current?.querySelector(
+                                          ".moveList",
+                                        )?.scrollTop || 0,
+                                      window: window.scrollY,
+                                    };
+                                    setRetry({});
+                                  }}
+                                >
+                                  <RotateCcw /> Retry
+                                </button>
+                              )}
                           </header>
                         )}
                         {variation && (
                           <>
-                            <p>{branch.map((m) => m.san).join(" ")}</p>
+                            <div className="path">
+                              <button
+                                onClick={() => seek(0)}
+                                aria-current={!variation.cursor}
+                              >
+                                Start
+                              </button>
+                              {variation.path.map((m, i) => (
+                                <button
+                                  key={i}
+                                  aria-current={variation.cursor === i + 1}
+                                  onClick={() => seek(i + 1)}
+                                >
+                                  {m.before.split(" ")[5]}
+                                  {m.color === "w" ? "." : "…"} {m.san}
+                                </button>
+                              ))}
+                            </div>
                             <button className="link" onClick={reset}>
                               <ArrowLeft />
                               Return to {g.fenOnly ? "position" : "game"}
                             </button>
                           </>
+                        )}
+                        {!variation && !gameOver && !g.fenOnly && (
+                          <button
+                            className="link"
+                            onClick={() => startLine(ply, [])}
+                          >
+                            <GitBranch />
+                            Explore from here
+                          </button>
+                        )}
+                        {alternatives.length > 0 && (
+                          <div className="path">
+                            <small>Variations</small>
+                            {alternatives.map((v, i) => (
+                              <button
+                                key={i}
+                                onClick={() =>
+                                  branchTo({ ...v, cursor: branch.length + 1 })
+                                }
+                              >
+                                {v.path
+                                  .slice(branch.length)
+                                  .map((m) => m.san)
+                                  .join(" ")}
+                              </button>
+                            ))}
+                          </div>
                         )}
                         {!g.fenOnly && !variation && (
                           <Graph {...{ g, r, ply, jump }} />
@@ -606,6 +818,34 @@ function App() {
           )}
         </aside>
       </main>
+      {mode === "home" && (
+        <section className="features" aria-label="Review features">
+          <article>
+            <ChartNoAxesCombined />
+            <h2>See where it turned</h2>
+            <p>
+              Jump to a swing on the graph and compare accuracy across the
+              opening, middlegame and endgame.
+            </p>
+          </article>
+          <article>
+            <Badge grade="Genius" />
+            <h2>Spot a sacrifice</h2>
+            <p>
+              Genius marks a sound sacrifice. Spectacular highlights a critical
+              move that saves or wins the position.
+            </p>
+          </article>
+          <article>
+            <RotateCcw />
+            <h2>Play it again</h2>
+            <p>
+              Retry mistakes without hints, then explore another line. Your
+              original game stays intact.
+            </p>
+          </article>
+        </section>
+      )}
       <footer>
         <span>Independent of Chess.com and Lichess.</span>
         <a href="https://github.com/MalharBhide/ChessGenius">
@@ -655,7 +895,10 @@ function App() {
                 <button
                   aria-pressed={theme === k}
                   key={k}
-                  onClick={() => style(k as keyof typeof themes)}
+                  onClick={() => {
+                    style(k as keyof typeof themes);
+                    save("board", k);
+                  }}
                 >
                   <span
                     style={{

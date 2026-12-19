@@ -64,3 +64,44 @@ export function estimate(rows: Observation[]) {
   );
   return Math.round(raw / 10) * 10;
 }
+
+// Sparse reference points from https://chessgoals.com/rating-comparison/.
+// Player pool comparisons are a display transform, not a new trained model.
+const pools = [
+  "Lichess Blitz",
+  "Lichess Bullet",
+  "Lichess Rapid",
+  "Lichess Classical",
+  "Chess.com Blitz",
+  "Chess.com Bullet",
+  "Chess.com Rapid",
+];
+const anchors = [
+  [1090, 1060, 1290, 1505, 500, 550, 815],
+  [1290, 1240, 1490, 1610, 800, 760, 1085],
+  [1490, 1445, 1680, 1730, 1100, 1010, 1340],
+  [1685, 1660, 1850, 1860, 1400, 1290, 1580],
+  [1885, 1890, 2015, 1990, 1700, 1590, 1800],
+  [2080, 2135, 2165, 2120, 2000, 1900, 1995],
+  [2275, 2380, 2310, 2245, 2300, 2215, 2165],
+  [2475, 2635, 2445, 2350, 2600, 2530, 2300],
+  [2745, 2970, 2615, 2465, 3000, 2915, 2430],
+];
+export function ratingPool(
+  base: number | null,
+  platform: string,
+  speed: string,
+) {
+  const col = pools.indexOf(platform + " " + speed);
+  if (base === null || col === 0) return { value: base, baseline: false };
+  const i = anchors.findIndex((row) => row[0] >= base);
+  if (col < 0 || i < 0 || base < anchors[0][0])
+    return { value: base, baseline: true };
+  const hi = anchors[Math.max(1, i)],
+    lo = anchors[Math.max(1, i) - 1];
+  const t = (base - lo[0]) / (hi[0] - lo[0]);
+  return {
+    value: Math.round((lo[col] + t * (hi[col] - lo[col])) / 10) * 10,
+    baseline: false,
+  };
+}

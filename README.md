@@ -8,10 +8,12 @@ Review finished standard chess games with Stockfish 19 Lite on your own device. 
 
 1. Choose a platform and enter your username. Results show ten games at a time. Filter by time control, result or color. Load more to search older games. You can also paste a game link, load one PGN or set up a FEN.
 2. Open the report to compare overall and phase accuracy. Select a count to jump to its first example, or start at move one. If computation exceeds 29.5 seconds, a provisional report becomes available while the remaining searches continue. Exact times depend on hardware and browser scheduling.
-3. Click the timeline, use the arrow keys or switch to key moments. The top lines are for the position **before** the selected move. Click one to play it, or move any legal piece on the current board to start a separate variation. Retry hides the suggestion until you find the first choice or reveal it.
+3. Click the timeline, use the arrow keys or switch to key moments. The top lines are for the position **before** the selected move. Click one to play it, or move any legal piece on the current board to start a separate variation. Use **Explore from here** to work from the displayed position. Undo and redo follow that line. Playing another move after undo keeps both continuations for this session. Return to game restores the selected move.
+   - Retry starts before the mistake. A wrong attempt stays on the board until you select **Try again**. Genius, Spectacular and Best solve the retry. **Return to review** restores the original selection and move list.
+   - The homepage board starts from the normal initial position. Move a piece to start a new line or use FEN to set a different position.
 4. Download annotated PGN once analysis finishes. Sharing embeds player names and game moves in the URL fragment. Recipients recompute the review. Treat links as public and use PGN for games too long to share by URL.
 
-A public Chess.com game link requires the player and UTC archive month unless found in loaded results. Lichess supports direct links. Both services may delay exports or limit access. The importer contacts the selected provider. Only the last username per platform is saved to browser storage. Prefer local PGN for private games. Do not use analysis during play.
+A public Chess.com game link requires the player and UTC archive month unless found in loaded results. Lichess supports direct links. Both services may delay exports or limit access. The importer contacts the selected provider. Browser storage remembers the last username per platform, the board palette and light or dark mode. Reviews and variations are held in memory. Prefer local PGN for private games. Do not use analysis during play.
 
 ## Develop
 
@@ -31,16 +33,17 @@ To check a production build, run `npm run build` then `npm run preview`. With th
 - The independent importer extracts the moves, clocks and starting position. It ignores any provider grades. Opening IDs use exact move prefixes. Phase boundaries use material and move count.
 - Workers evaluate up to three candidates per decision. Moves outside the top three get a separate restricted search. Potential awards, forced mates and substantial swings receive extra nodes. The graph and labels use the multi-line analysis. Numerical accuracy and experimental rating use separate cold single-line searches at 20,000 nodes. Their rankings can differ.
 - The accuracy equation and model parameters follow the public Chess Review calibration. Forced moves are excluded. Textbook moves count, and badges never change accuracy. Small dips can reduce the numerical score without earning an error label.
-- Estimates are experimental predictions of blitz rating level, not tournament performance ratings. Require at least ten nonforced decisions per player and a standard start. The training distribution may not transfer to Chess.com, other time controls, older games or unusually short games.
+- A standard start and ten nonforced decisions per side are required for a rating estimate. The underlying model predicts Lichess blitz strength. Supported bullet, blitz, rapid and Lichess classical pools use piecewise linear interpolation of selected [ChessGoals reference points](https://chessgoals.com/rating-comparison/). Other pools and out-of-range inputs show the baseline value. The conversion approximates how player ratings relate across pools. It cannot account for the extra thinking time in a particular game. No time-specific retraining has been performed.
+- Game type comes from the provider, saved PGN metadata, event title or estimated duration using 40 increments. Shared PGNs retain the platform and game type. Games without time information have no speed label.
 - This is a desktop-first prototype. There are no ads or ad-network integrations in this release.
 
 ## One label per move
 
 | Label | Interpretation |
 | --- | --- |
-| Genius | Verified strong sacrifice. Checks for a legal offer using a bounded exchange search, including declined offers. |
-| Spectacular | Verified top choice with a substantial gap to the runner-up in a favorable position. |
-| Astute | Engine first choice. |
+| Genius | Best or near-best new piece offer in a playable position with no overwhelming alternative. Checks legal captures up to five plies, promotion gains and prior exposure. |
+| Spectacular | A verified top move that preserves a playable or winning position when the runner-up falls well short. Both searches must show the critical gap. |
+| Best | Engine first choice. |
 | Smart / Decent | Small estimated loss, at most 2 points or under 5 points respectively. |
 | Textbook | Named opening line without a material evaluation drop. |
 | Forced | Only legal move. |
@@ -49,6 +52,6 @@ To check a production build, run `npm run build` then `npm run preview`. With th
 | Miss | Returns a winning chance after the opponent errs. |
 | Fumble | Gives up a forced mate for the mover. |
 
-These labels use independent thresholds and heuristics. Sacrifices, positional compensation and long mating lines can be misclassified. No parity with private scoring systems is claimed.
+These labels use the public [Chess.com expected-points bands and descriptions](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc) with independent, rating-neutral heuristics for special moves. Sacrifices, positional compensation and long mating lines can be misclassified. No parity with private scoring systems is claimed.
 
 Released under [GPLv3](LICENSE). See [notices](THIRD_PARTY.md).

@@ -1,7 +1,8 @@
+import { ratingPool } from "./rating.ts";
 import { useEffect, useRef } from "react";
 import { type Color } from "chess.js";
 import {
-  Diamond,
+  Brain,
   Star,
   BookOpen,
   Check,
@@ -24,8 +25,8 @@ import { player } from "./Board.tsx";
 const colors = [
   "#37e3ce",
   "#62bbff",
-  "#9cde69",
   "#77daba",
+  "#9cde69",
   "#bddc95",
   "#d4ac85",
   "#b2bbd0",
@@ -37,10 +38,10 @@ const colors = [
   "#fc82ad",
 ];
 const icons = [
-  Diamond,
+  Brain,
   Star,
-  Crosshair,
   ThumbsUp,
+  Crosshair,
   Check,
   BookOpen,
   LockKeyhole,
@@ -120,6 +121,13 @@ export function Summary({
 }) {
   const sides: Color[] = ["w", "b"];
   const percent = (v: number | null) => (v === null ? "–" : v.toFixed(1) + "%");
+  const ratings = sides.map((c) =>
+    ratingPool(r.ratings[c], g.headers.GamePlatform, g.headers.GameSpeed),
+  );
+  const baseline = ratings.some((v) => v.baseline);
+  const pool = [g.headers.GamePlatform, g.headers.GameSpeed]
+    .filter(Boolean)
+    .join(" ");
   return (
     <section className="panel summary">
       <header>
@@ -128,7 +136,11 @@ export function Summary({
           {g.headers.Result === "*" ? "" : g.headers.Result}
         </b>
       </header>
-      <p>{g.opening || g.headers.Event || "Standard chess"}</p>
+      <p>
+        {[pool, g.opening || g.headers.Event || "Standard chess"]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
       {!r.done && (
         <small>
           Preliminary · {r.findings.filter(Boolean).length} of {g.turns.length}{" "}
@@ -160,16 +172,28 @@ export function Summary({
         </div>
       ))}
       {r.done && (
-        <div
-          className="gridrow"
-          title="Experimental estimate of Lichess blitz strength, requires 10 nonforced decisions per side and standard start."
-        >
-          <span>Est. blitz rating *</span>
-          {sides.map((c) => (
-            <b key={c}>{r.ratings[c] ?? "–"}</b>
+        <div className="gridrow estimate">
+          <span>
+            {ratings.every((v) => v.baseline)
+              ? "Baseline estimate"
+              : "Rating estimate"}{" "}
+            *
+          </span>
+          {ratings.map(({ value, baseline }, i) => (
+            <b key={i}>
+              {value ?? "–"}
+              {baseline && <small>Base</small>}
+            </b>
           ))}
         </div>
       )}
+      <small className="modelNote">
+        * Experimental{" "}
+        {pool && !ratings.every((v) => v.baseline) ? pool + " " : ""}estimate
+        from a Lichess blitz model.{" "}
+        {baseline && "Base means no pool conversion was available. "}Requires 10
+        nonforced decisions and a standard start.
+      </small>
       <div className="sectionTitle">Move breakdown</div>
       {labels.map((l) => {
         const counts = sides.map((s) =>
@@ -196,10 +220,6 @@ export function Summary({
           </div>
         );
       })}
-      <small>
-        * Experimental estimate based on public blitz games. Requires 10
-        nonforced decisions and a standard start.
-      </small>
     </section>
   );
 }

@@ -34,10 +34,45 @@ export function openingIndex(tsv: string) {
   }
   return map;
 }
+export function gameType(headers: Record<string, string>, providerSpeed = "") {
+  const name = (text: string) =>
+    text
+      .match(
+        /\b(ultrabullet|bullet|blitz|rapid|classical|daily|correspondence)\b/i,
+      )?.[1]
+      .toLowerCase();
+  let speed =
+    name(providerSpeed) ||
+    name(headers.GameSpeed || "") ||
+    name(headers.Event || "");
+  const control = headers.TimeControl || "";
+  if (!speed && /^1\/\d+$/.test(control)) speed = "daily";
+  const parts = control.match(/^(\d+)(?:\+(\d+))?$/);
+  if (!speed && parts) {
+    const secs = Number(parts[1]) + 40 * Number(parts[2] || 0);
+    const lichess =
+      headers.GamePlatform === "Lichess" ||
+      /lichess\.org/i.test(headers.Site || "");
+    if (secs > 0)
+      speed =
+        lichess && secs < 29
+          ? "ultrabullet"
+          : secs < 180
+            ? "bullet"
+            : secs < (lichess ? 480 : 600)
+              ? "blitz"
+              : lichess && secs >= 1500
+                ? "classical"
+                : "rapid";
+  }
+  return speed ? speed[0].toUpperCase() + speed.slice(1) : "";
+}
 export function parse(
   input: string,
   book = new Map<string, string>(),
   fenOnly = false,
+  speed = "",
+  platform = "",
 ) {
   const raw = input.trim();
   if (!raw || raw.length > 200000)
@@ -47,6 +82,14 @@ export function parse(
   const g = fenOnly ? new Chess(raw) : new Chess();
   if (!fenOnly) g.loadPgn(raw);
   const headers = g.getHeaders();
+  const source = platform || headers.GamePlatform || headers.Site || "";
+  headers.GamePlatform =
+    /^(?:https?:\/\/)?(?:www\.)?lichess(?:\.org)?(?:\/|$)/i.test(source)
+      ? "Lichess"
+      : /^(?:https?:\/\/)?(?:www\.)?chess\.com(?:\/|$)/i.test(source)
+        ? "Chess.com"
+        : "";
+  headers.GameSpeed = gameType(headers, speed);
   if (headers.Variant && !/^(standard|chess|normal)$/i.test(headers.Variant))
     throw Error("Only standard chess is supported.");
   const moves = g.history({ verbose: true });
@@ -142,21 +185,32 @@ function exchange(g: Chess, sq: Square, n: number): number {
   return gain;
 }
 export function offered(move: Move) {
-  if (move.piece === "k" || move.san.endsWith("#")) return false;
-  const g = new Chess(move.after);
+  if (move.san.endsWith("#")) return false;
+  const after = new Chess(move.after);
   const targets = new Set(
-    g
+    after
       .moves({ verbose: true })
       .filter((m) => m.captured && m.captured !== "p")
       .map((m) => m.to),
   );
+  if (!targets.size) return false;
+  // A hanging piece from the previous position is not a new offer.
+  const beforeFields = move.before.split(" ");
+  beforeFields[1] = opposite(move.color);
+  beforeFields[3] = "-";
+  const before = new Chess(beforeFields.join(" "));
+  const gained =
+    (move.captured ? value[move.captured] : 0) +
+    (move.promotion ? value[move.promotion] - 1 : 0);
   for (const sq of targets) {
-    const cost =
-      exchange(g, sq, 4) - (move.captured ? value[move.captured] : 0);
-    if (cost < 1) continue;
-    if (sq === move.to) return true;
-    const before = new Chess(move.before);
-    if (!before.isAttacked(sq, opposite(move.color))) return true;
+    const exposed = exchange(after, sq, 5) - gained;
+    if (exposed < 1) continue;
+    const original = sq === move.to ? move.from : sq;
+    if (
+      !before.isAttacked(original, opposite(move.color)) ||
+      exposed > exchange(before, original, 5)
+    )
+      return true;
   }
   return false;
 }

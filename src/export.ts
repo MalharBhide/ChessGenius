@@ -14,6 +14,8 @@ export function exportGame(g: Game, r?: Report) {
     "Event",
     "Round",
     "TimeControl",
+    "GameSpeed",
+    "GamePlatform",
   ]) {
     const value = g.headers[k];
     if (value) board.setHeader(k, value.replace(/["\\\r\n]/g, ""));

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Search,
   UserRound,
@@ -35,10 +35,23 @@ export function Importer({
   demo,
   back,
 }: {
-  open: (raw: string, fen?: boolean, flipped?: boolean) => void;
+  open: (
+    raw: string,
+    fen?: boolean,
+    flipped?: boolean,
+    speed?: string,
+    platform?: Provider,
+  ) => void;
   demo: () => void;
   back?: () => void;
 }) {
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [tab, setTab] = useState(0),
     [provider, setProvider] = useState<Provider>("Chess.com");
   const [user, setUser] = useState(() => saved("Chess.com")),
@@ -103,8 +116,13 @@ export function Importer({
           localStorage.setItem("cg.username." + provider, user.trim());
         } catch {}
       } else if (tab === 1) {
-        const { id, provider: p } = gameLink(text);
-        if (p === "Lichess") return open(await lichessGame(id));
+        const link = gameLink(text);
+        const { id, provider: p } = link;
+        if (p === "Lichess") {
+          const pgn = await lichessGame(id);
+          if (active.current) open(pgn, false, link.black, "", p);
+          return;
+        }
         const found =
           (provider === "Chess.com" && rows.find((r) => r.id === id)) ||
           (await chessMonth(user.trim(), month)).find((r) => r.id === id);
@@ -112,7 +130,8 @@ export function Importer({
           throw Error(
             "Game not found. Check the player and month or paste the PGN.",
           );
-        open(found.pgn, false, found.side === "b");
+        if (active.current)
+          open(found.pgn, false, found.side === "b", found.speed, p);
       } else open(text, tab === 3);
     });
   }
@@ -182,7 +201,11 @@ export function Importer({
           <button
             key={r.id}
             className="row game"
-            onClick={() => safe(async () => open(r.pgn, false, r.side === "b"))}
+            onClick={() =>
+              safe(async () =>
+                open(r.pgn, false, r.side === "b", r.speed, provider),
+              )
+            }
           >
             <span className={"side " + r.side} />
             <span>
@@ -224,8 +247,8 @@ export function Importer({
         <div className="eyebrow">
           <Unlimited /> FREE & UNLIMITED
         </div>
-        <h1>Analyze a game</h1>
-        <p>Bring in a finished game or explore a position.</p>
+        <h2>Analyze a game</h2>
+
         <div className="tabs">
           {tabs.map((name, i) => {
             const Icon = icons[i];
@@ -241,6 +264,8 @@ export function Importer({
                   error("");
                   if (i === 1 && provider !== "Chess.com")
                     setUser(saved("Chess.com"));
+                  if (i === 0 && provider === "Lichess")
+                    setUser(saved(provider));
                 }}
               >
                 <Icon />
@@ -282,7 +307,9 @@ export function Importer({
               Game link
               <input
                 required
-                type="url"
+                inputMode="url"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="https://…"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -363,11 +390,6 @@ export function Importer({
             </>
           )}
         </button>
-        {tab === 0 && (
-          <small className="hint">
-            No sign-in needed. Only your username is saved.
-          </small>
-        )}
       </form>
       <button className="feature" onClick={demo}>
         <span className="eyebrow">FEATURED GAME</span>

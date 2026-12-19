@@ -37,16 +37,28 @@ function validUser(user: string) {
   return encodeURIComponent(user.toLowerCase());
 }
 export function gameLink(url: string) {
-  const u = new URL(url.trim());
+  const raw = url.trim();
+  let u: URL;
+  try {
+    u = new URL(/^https?:\/\//i.test(raw) ? raw : "https://" + raw);
+  } catch {
+    throw Error("Paste a completed Chess.com or Lichess game link.");
+  }
+  if (u.username || u.password) throw Error("Invalid game link.");
   if (!["https:", "http:"].includes(u.protocol))
     throw Error("Use a chess game URL.");
   const host = u.hostname.replace(/^www\./, "");
   const path = u.pathname;
   if (host === "lichess.org") {
     const m = path.match(
-      /^\/(?:analysis\/game\/|game\/export\/)?([a-zA-Z0-9]{8})(?:[a-zA-Z0-9]{4})?(?:\/(?:white|black))?\/?$/,
+      /^\/(?:analysis\/(?:game\/)?|game\/(?:export\/)?|embed\/(?:game\/)?)?([a-zA-Z0-9]{8})(?:[a-zA-Z0-9]{4})?(?:\.pgn|\/(?:white|black))?\/?$/,
     );
-    if (m) return { provider: "Lichess" as const, id: m[1] };
+    if (m)
+      return {
+        provider: "Lichess" as const,
+        id: m[1],
+        black: /\/black\/?$/.test(path),
+      };
   }
   if (host === "chess.com") {
     const m = path.match(
@@ -63,6 +75,10 @@ export async function lichessGame(id: string) {
       "application/x-chess-pgn",
     )
   ).text();
+  if (!pg.includes("[Result"))
+    throw Error(
+      "Lichess did not return a PGN. Open the finished game and use its Share link or paste the PGN.",
+    );
   if (!/\[Result "(?:1-0|0-1|1\/2-1\/2)"\]/.test(pg))
     throw Error("Choose a completed game.");
   return pg;

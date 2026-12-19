@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { Chess, type Square, type Color, type Move } from "chess.js";
 import { defaultPieces } from "react-chessboard";
-import { Clock3, UserRound } from "lucide-react";
+import { X, Clock3, UserRound } from "lucide-react";
 import { type Game, value } from "./game.ts";
 import { Badge } from "./report.tsx";
 import type { Grade } from "./scoring.ts";
@@ -85,6 +85,8 @@ export function Board({
   last,
   arrow,
   grade,
+  wrong,
+  locked,
   move,
 }: {
   fen: string;
@@ -93,6 +95,8 @@ export function Board({
   last?: Move;
   arrow?: string;
   grade?: Grade;
+  wrong?: boolean;
+  locked?: boolean;
   move: (m: Move) => void;
 }) {
   const g = new Chess(fen);
@@ -133,7 +137,7 @@ export function Board({
     len = Math.hypot(a - x, b - y);
   const [light, dark] = themes[theme];
   return (
-    <div className="board" aria-label="Chessboard">
+    <div className="board" inert={locked} aria-label="Chessboard">
       {cells.map((piece, i) => {
         const sq = (files[i % 8] + ranks[Math.floor(i / 8)]) as Square;
         const color = (i + Math.floor(i / 8)) % 2;
@@ -192,6 +196,11 @@ export function Board({
             {i % 8 === 0 && <span className="rank">{sq[1]}</span>}
             {i >= 56 && <span className="file">{sq[0]}</span>}
             {dest && <i className={piece ? "capture" : "dot"} />}
+            {wrong && last?.to === sq && (
+              <span className="badge wrong" aria-label="Incorrect">
+                <X />
+              </span>
+            )}
             {grade && last?.to === sq && <Badge grade={grade} />}
           </button>
         );
