@@ -235,17 +235,43 @@ try {
     .click();
   await shot("drillReport");
   await startPractice();
+  const assertBottom = async (side) => {
+    const corner = await page
+      .locator(".board .square")
+      .first()
+      .getAttribute("aria-label");
+    assert.equal(corner.slice(0, 2), side === "white" ? "a8" : "h1");
+  };
+  const reveal = async (san) => {
+    await click("Show best answer");
+    await page.locator(".board .arrow").waitFor({ state: "attached" });
+    assert((await page.locator(".answerPreview b").innerText()).endsWith(san));
+  };
   await page.getByText("Mistake 1 of 2").waitFor();
+  await assertBottom("white");
+  await reveal("e4");
+  assert.match(await page.locator(".retry").innerText(), /0 solved/);
+  await click("Hide best answer");
+  await page.locator(".board .arrow").waitFor({ state: "detached" });
   await move("g2", "g4");
   await page.locator(".retry .Deadly").waitFor();
   await click("Try again");
   await move("b1", "c3");
   await page.locator(".retry .Smart").waitFor();
+  await reveal("e4");
+  assert.match(await square("b1").getAttribute("aria-label"), /white knight/);
+  await click("Hide best answer");
+  assert.match(await square("c3").getAttribute("aria-label"), /white knight/);
   await shot("smart");
   await click("Next mistake");
   await page.getByText("Mistake 2 of 2").waitFor();
+  await assertBottom("black");
+  assert.equal(await page.locator(".answerPreview").count(), 0);
+  await reveal("Qh4#");
+  await shot("bestBlack");
   await move("d8", "h4");
   await page.locator(".retry .Best").waitFor();
+  assert.equal(await page.locator(".answerPreview").count(), 0);
   await click("Finish practice");
   await page.getByText("2 solved · 0 skipped").waitFor();
   await click("Return to review");
@@ -256,10 +282,17 @@ try {
   await click("Report");
   assert.equal(await page.locator(".scorecards").innerText(), originalReport);
   await startPractice();
+  await assertBottom("white");
+  await page.getByTitle("Flip board").click();
+  await page.getByTitle("Flip board").click();
+  await reveal("e4");
   await click("Skip");
   await page.getByText("Mistake 2 of 2").waitFor();
+  await assertBottom("black");
+  assert.equal(await page.locator(".answerPreview").count(), 0);
   await click("Return to review");
   assert.equal(await page.locator(".decision h2").innerText(), selection);
+  await assertBottom("white");
   await click("Report");
   await move("d7", "d5");
   await page.locator(".liveGrade .badge").waitFor();
@@ -281,7 +314,14 @@ try {
   await square("c6").locator(".wrong").waitFor({ state: "attached" });
   assert.match(await square("c6").getAttribute("aria-label"), /black knight/);
   await shot("retry");
+  await reveal("Qh4#");
+  assert.match(await square("b8").getAttribute("aria-label"), /black knight/);
+  assert.equal(await page.locator(".board .wrong").count(), 0);
+  await click("Hide best answer");
+  await square("c6").locator(".wrong").waitFor({ state: "attached" });
+  await reveal("Qh4#");
   await click("Try again");
+  assert.equal(await page.locator(".answerPreview").count(), 0);
   await move("d8", "h4");
   await page.locator(".retry .Best").waitFor();
   await click("Return to review");

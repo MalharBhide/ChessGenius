@@ -62,6 +62,7 @@ export type Retry = {
   move?: Move;
   skipped: number;
   flipped?: boolean;
+  reveal?: boolean;
   finished?: boolean;
 };
 export function mistakes(
@@ -83,6 +84,8 @@ export function advance(r: Retry, skip: boolean): Retry {
   return {
     ...r,
     move: undefined,
+    flipped: undefined,
+    reveal: false,
     index: last ? r.index : r.index + 1,
     skipped: r.skipped + Number(skip),
     finished: last,

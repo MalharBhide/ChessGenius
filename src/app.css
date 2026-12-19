@@ -1417,3 +1417,21 @@ body {
 .practiceChoice button:disabled {
   opacity: 0.7;
 }
+
+.answerPreview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--deep);
+  border-radius: 12px;
+}
+.answerPreview b {
+  color: var(--brand);
+  font-size: 18px;
+}
+.answerPreview span {
+  color: var(--faint);
+}

@@ -3,6 +3,8 @@ import {
   ArrowRight,
   Check,
   LoaderCircle,
+  Eye,
+  EyeOff,
   RotateCcw,
   SkipForward,
 } from "lucide-react";
@@ -14,12 +16,14 @@ import { Badge } from "./report.tsx";
 export function PracticePanel({
   retry,
   turn,
+  answer,
   result,
   update,
   leave,
 }: {
   retry: Retry;
   turn: Turn;
+  answer?: Turn["move"];
   result?: { grade?: Grade; error?: string };
   update: (state: Retry) => void;
   leave: () => void;
@@ -81,7 +85,9 @@ export function PracticePanel({
           {move && !checking && !correct && (
             <button
               className="primary wide"
-              onClick={() => update({ ...retry, move: undefined })}
+              onClick={() =>
+                update({ ...retry, move: undefined, reveal: false })
+              }
             >
               <RotateCcw />
               Try again
@@ -104,6 +110,35 @@ export function PracticePanel({
                 </>
               )}
             </button>
+          )}
+          <button
+            className="link wide"
+            aria-expanded={!!answer}
+            onClick={() => update({ ...retry, reveal: !retry.reveal })}
+          >
+            {answer ? (
+              <>
+                <EyeOff />
+                Hide best answer
+              </>
+            ) : (
+              <>
+                <Eye />
+                Show best answer
+              </>
+            )}
+          </button>
+          {answer && (
+            <div className="answerPreview">
+              <strong>Best answer</strong>
+              <b>
+                {turn.no}
+                {turn.move.color === "w" ? "." : "…"} {answer.san}
+              </b>
+              <span>
+                {answer.from} → {answer.to}
+              </span>
+            </div>
           )}
           {drill && !correct && (
             <button

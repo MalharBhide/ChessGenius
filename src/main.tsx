@@ -224,9 +224,14 @@ function App() {
   );
   const passed = passesRetry(attemptResult?.grade);
   const retryFlip =
-    retry?.flipped ??
-    (retry?.drill && practiceSide !== "both" ? practiceSide === "b" : flip);
-  const fen = retry?.move?.after || branch.at(-1)?.after || g.frames[base];
+    retry?.flipped ?? (retry?.drill ? turn.move.color === "b" : flip);
+  // Preview the best move from the exercise position without changing the attempt.
+  const answer =
+    retry?.reveal && current?.lines[0]
+      ? play(new Chess(turn.move.before), current.lines[0].pv[0])
+      : undefined;
+  const shownAttempt = answer ? undefined : retry?.move;
+  const fen = shownAttempt?.after || branch.at(-1)?.after || g.frames[base];
   const prefix = g.history
     .slice(0, base)
     .concat(branch.map((m) => m.lan))
@@ -391,7 +396,7 @@ function App() {
     if (retry) {
       if (!current || retry.move) return;
       if (retry.finished) return;
-      setRetry({ ...retry, move: m });
+      setRetry({ ...retry, move: m, reveal: false });
       return;
     }
     if (!variation && g.history[ply] === m.lan) return jump(ply + 1);
@@ -402,9 +407,9 @@ function App() {
     if (free) attempt(m);
     else startLine(idx, [m]);
   }
-  const last = retry?.move || branch.at(-1) || g.turns[base - 1]?.move;
+  const last = shownAttempt || branch.at(-1) || g.turns[base - 1]?.move;
   const grade = retry
-    ? passed
+    ? passed && !answer
       ? attemptResult?.grade
       : undefined
     : variation
@@ -516,7 +521,7 @@ function App() {
               g={g}
               side={opposite(side)}
               ply={base}
-              variation={retry?.move ? [retry.move] : branch}
+              variation={shownAttempt ? [shownAttempt] : branch}
             />
             <div className="stage">
               <div
@@ -530,10 +535,10 @@ function App() {
               </div>
               <Board
                 key={fen + String(!!retry)}
-                wrong={!!attemptResult?.grade && !passed}
+                wrong={!answer && !!attemptResult?.grade && !passed}
                 locked={intervention || !!retry?.move || retry?.finished}
                 {...{ fen, flip: retryFlip, theme, last, move: attempt }}
-                arrow={guide}
+                arrow={answer?.lan ?? guide}
                 grade={grade}
               />
             </div>
@@ -541,7 +546,7 @@ function App() {
               g={g}
               side={side}
               ply={base}
-              variation={retry?.move ? [retry.move] : branch}
+              variation={shownAttempt ? [shownAttempt] : branch}
             />
             <div className="controls">
               <button
@@ -743,6 +748,7 @@ function App() {
                       <PracticePanel
                         retry={retry}
                         turn={turn}
+                        answer={answer}
                         result={attemptResult}
                         update={setRetry}
                         leave={leave}
@@ -924,8 +930,8 @@ function App() {
             <RotateCcw />
             <h2>Play it again</h2>
             <p>
-              Retry mistakes without hints, then explore another line. Your
-              original game stays intact.
+              Retry mistakes, check the best move, then explore another line.
+              Your original game stays intact.
             </p>
           </article>
         </section>

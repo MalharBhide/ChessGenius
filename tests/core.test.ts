@@ -253,11 +253,21 @@ test("practice queue includes exactly the six error labels in game order", () =>
   assert.deepEqual(mistakes(findings, "w"), [8, 10, 12]);
   assert.deepEqual(mistakes([undefined, ...findings.slice(0, 7)], "both"), []);
   const next = advance(
-    { index: 0, queue: [7, 10], drill: true, move: t.move, skipped: 0 },
+    {
+      index: 0,
+      queue: [7, 10],
+      drill: true,
+      move: t.move,
+      flipped: true,
+      reveal: true,
+      skipped: 0,
+    },
     true,
   );
   assert.equal(next.index, 1);
   assert.equal(next.move, undefined);
+  assert.equal(next.flipped, undefined);
+  assert.equal(next.reveal, false);
   assert.equal(next.skipped, 1);
   const finished = advance(next, false);
   assert.equal(finished.finished, true);
