@@ -46,6 +46,22 @@ try {
   await page.locator(".variations button").first().click();
   await page.getByText("Return to game").click();
   assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
+  const reviewScroll = () =>
+    page.locator(".moveList").evaluate((el) => el.scrollTop);
+  await page.locator(".moveList").evaluate((el) => {
+    el.scrollTop = 89;
+  });
+  const savedOffset = await reviewScroll();
+  assert(savedOffset > 0);
+  await click("Report");
+  await page.getByRole("button", { name: /Retry your mistakes/ }).click();
+  await click("Return to review");
+  await page.locator(".moveList").waitFor();
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => done(true))),
+  );
+  assert.equal(await reviewScroll(), savedOffset);
+  assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
   await page.getByTitle("Share game").click();
   const href = await page.locator("dialog input").inputValue();
   assert(href.includes("#pgn="));
@@ -154,6 +170,13 @@ try {
     await square(from).click();
     await square(to).click();
   }
+  await page.locator(".game").first().click();
+  await page.getByText("Start review").waitFor();
+  assert.equal(
+    await page.locator(".practiceChoice button[aria-pressed=true]").innerText(),
+    "White",
+  );
+  assert(await page.locator(".practiceChoice .wide").isDisabled());
   await page.getByTitle("Home", { exact: true }).click();
   await page.getByTitle("Light mode").click();
   await page.getByTitle("Board settings").click();
@@ -187,11 +210,73 @@ try {
   await page.getByText("Start review").waitFor();
   assert.match(await page.locator(".summary").innerText(), /Lichess Rapid/);
   assert.equal(await page.getByRole("button", { name: "Overview" }).count(), 0);
-  await click("Start review");
+  const startPractice = () =>
+    page.getByRole("button", { name: /Retry your mistakes/ }).click();
+  const countPractice = async (n) =>
+    assert.equal(
+      await page.locator(".practiceChoice .wide span").innerText(),
+      String(n),
+    );
+  const originalReport = await page.locator(".scorecards").innerText();
+  await countPractice(2);
+  await page
+    .locator(".practiceChoice")
+    .getByText("White", { exact: true })
+    .click();
+  await countPractice(1);
+  await page
+    .locator(".practiceChoice")
+    .getByText("Black", { exact: true })
+    .click();
+  await countPractice(1);
+  await page
+    .locator(".practiceChoice")
+    .getByText("Both", { exact: true })
+    .click();
+  await shot("drillReport");
+  await startPractice();
+  await page.getByText("Mistake 1 of 2").waitFor();
+  await move("g2", "g4");
+  await page.locator(".retry .Deadly").waitFor();
+  await click("Try again");
+  await move("b1", "c3");
+  await page.locator(".retry .Smart").waitFor();
+  await shot("smart");
+  await click("Next mistake");
+  await page.getByText("Mistake 2 of 2").waitFor();
+  await move("d8", "h4");
+  await page.locator(".retry .Best").waitFor();
+  await click("Finish practice");
+  await page.getByText("2 solved · 0 skipped").waitFor();
+  await click("Return to review");
+  assert.match(await page.locator(".decision h2").innerText(), /e5/);
+  await page.getByTitle("First position").click();
+  await page.getByTitle("Next move").click();
+  const selection = await page.locator(".decision h2").innerText();
+  await click("Report");
+  assert.equal(await page.locator(".scorecards").innerText(), originalReport);
+  await startPractice();
+  await click("Skip");
+  await page.getByText("Mistake 2 of 2").waitFor();
+  await click("Return to review");
+  assert.equal(await page.locator(".decision h2").innerText(), selection);
+  await click("Report");
+  await move("d7", "d5");
+  await page.locator(".liveGrade .badge").waitFor();
+  await page.locator(".variations button").nth(2).waitFor();
+  await shot("lineGrade");
+  await click("Return to game");
+  assert.equal(await page.locator(".decision h2").innerText(), selection);
+
   await page.getByTitle("Last position").click();
   const before = await page.locator(".decision h2").innerText();
   assert.match(before, /Nc6/);
   await page.locator(".decision button").click();
+  // Na6 is outside the top three and wasn't played. It must receive
+  // a fresh restricted search and be graded for missing mate.
+  await move("b8", "a6");
+  await page.locator(".retry .Fumble").waitFor();
+  await click("Try again");
   await move("b8", "c6");
   await square("c6").locator(".wrong").waitFor({ state: "attached" });
   assert.match(await square("c6").getAttribute("aria-label"), /black knight/);
@@ -204,6 +289,7 @@ try {
   await page.getByTitle("Previous move").click();
   await move("d8", "h4");
   await page.getByText("Game over").waitFor();
+  await page.locator(".liveGrade .Best").waitFor();
   await page.getByTitle("Undo move").click();
   await page.getByTitle("Redo move").click();
   await page.getByText("Game over").waitFor();
@@ -220,6 +306,23 @@ try {
     "Passed theme persistence, mobile, direct link, retry and variation tests",
   );
 
+  await page.getByTitle("Home", { exact: true }).click();
+  await move("e2", "e4");
+  await page.locator(".liveGrade .badge").waitFor();
+  await page.locator(".variations button").nth(2).waitFor();
+  await move("e7", "e5");
+  await move("g1", "f3");
+  await page.locator(".path .badge").nth(2).waitFor();
+  await page.locator(".variations button").nth(2).waitFor();
+  assert.match(await page.locator(".liveGrade").innerText(), /Nf3/);
+  await shot("analysis");
+  await page.getByTitle("Undo move").click();
+  assert.match(await page.locator(".liveGrade").innerText(), /e5/);
+  await page.getByTitle("Redo move").click();
+  assert.match(await page.locator(".liveGrade").innerText(), /Nf3/);
+  console.log(
+    "Passed practice filters, Smart acceptance, Skip, restore and live grades",
+  );
   assert.deepEqual(faults, []);
   console.log("Passed both import fixtures, navigation and username storage");
 } catch (e) {

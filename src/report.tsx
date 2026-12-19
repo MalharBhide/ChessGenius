@@ -1,7 +1,9 @@
+import { mistakes, type PracticeSide } from "./practice.ts";
 import { ratingPool } from "./rating.ts";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { type Color } from "chess.js";
 import {
+  RotateCcw,
   Brain,
   Star,
   BookOpen,
@@ -114,11 +116,20 @@ export function Summary({
   g,
   r,
   jump,
+  side,
+  choose,
+  practice,
+  resume,
 }: {
   g: Game;
   r: Report;
   jump: (ply: number) => void;
+  side: PracticeSide;
+  choose: (value: PracticeSide) => void;
+  practice: (queue: number[]) => void;
+  resume?: () => void;
 }) {
+  const queue = mistakes(r.findings, side);
   const sides: Color[] = ["w", "b"];
   const percent = (v: number | null) => (v === null ? "–" : v.toFixed(1) + "%");
   const ratings = sides.map((c) =>
@@ -159,9 +170,35 @@ export function Summary({
           </div>
         ))}
       </div>
-      <button className="primary wide" onClick={() => jump(1)}>
-        Start review <ArrowRight />
+      <button className="primary wide" onClick={resume ?? (() => jump(1))}>
+        {resume ? "Resume review" : "Start review"} <ArrowRight />
       </button>
+      {r.done && (
+        <div className="practiceChoice">
+          <div className="switch" role="group" aria-label="Practice side">
+            {(["w", "b", "both"] as const).map((value) => (
+              <button
+                key={value}
+                aria-pressed={side === value}
+                onClick={() => choose(value)}
+              >
+                {value === "w" ? "White" : value === "b" ? "Black" : "Both"}
+              </button>
+            ))}
+          </div>
+          <button
+            className="secondary wide"
+            disabled={!queue.length}
+            onClick={() => practice(queue)}
+          >
+            <RotateCcw />
+            Retry your mistakes <span>{queue.length}</span>
+          </button>
+          {!queue.length && (
+            <small>No mistakes to retry for this selection.</small>
+          )}
+        </div>
+      )}
       <div className="sectionTitle">Accuracy by phase</div>
       {phases.map((phase) => (
         <div key={phase} className="gridrow">
@@ -237,7 +274,7 @@ export function MoveList({
   jump: (n: number) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = el.current,
       node = box?.querySelector<HTMLElement>("[aria-current=true]");
     if (box && node) box.scrollTop = node.offsetTop - box.clientHeight / 2;

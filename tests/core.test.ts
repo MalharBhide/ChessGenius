@@ -206,11 +206,19 @@ test("critical saves qualify, unstable gaps and overwhelming alternatives do not
     false,
   );
 });
-test("retry accepts only Best, Spectacular and Genius", () => {
+test("retry accepts Smart, Best, Spectacular and Genius", () => {
   const best = line(0, "e2e4");
   const c = { lines: [best, line(-10)], actual: best, verified: true };
   assert.equal(retryResult(t, c, t.move), "Best");
-  assert.equal(retryResult(t, c, new Chess().move("d4")), undefined);
+  assert.equal(retryResult(t, c, new Chess().move("d4")), "Smart");
+  assert.equal(
+    retryResult(t, c, new Chess().move("a3"), line(-15, "a2a3")),
+    "Smart",
+  );
+  assert.equal(
+    retryResult(t, c, new Chess().move("a3"), line(-65, "a2a3")),
+    "Decent",
+  );
   assert.equal(retryResult(t, c, new Chess().move("a3")), undefined);
   assert.equal(
     retryResult(t, { ...c, lines: [best, line(-400)] }, t.move),
@@ -221,5 +229,72 @@ test("retry accepts only Best, Spectacular and Genius", () => {
   assert.equal(
     retryResult(q, { ...c, actual: queen, lines: [queen, line(0)] }, q.move),
     "Genius",
+  );
+});
+
+import { passesRetry, labels } from "../src/scoring.ts";
+import { advance, mistakes, variationTurns } from "../src/practice.ts";
+test("both retry modes use the same four success labels", () => {
+  assert.deepEqual(labels.filter(passesRetry), [
+    "Genius",
+    "Spectacular",
+    "Best",
+    "Smart",
+  ]);
+  assert.equal(passesRetry(undefined), false);
+});
+test("practice queue includes exactly the six error labels in game order", () => {
+  const findings = labels.map((grade, i) => ({
+    grade,
+    side: i % 2 ? ("b" as const) : ("w" as const),
+  }));
+  assert.deepEqual(mistakes(findings, "both"), [7, 8, 9, 10, 11, 12]);
+  assert.deepEqual(mistakes(findings, "b"), [7, 9, 11]);
+  assert.deepEqual(mistakes(findings, "w"), [8, 10, 12]);
+  assert.deepEqual(mistakes([undefined, ...findings.slice(0, 7)], "both"), []);
+  const next = advance(
+    { index: 0, queue: [7, 10], drill: true, move: t.move, skipped: 0 },
+    true,
+  );
+  assert.equal(next.index, 1);
+  assert.equal(next.move, undefined);
+  assert.equal(next.skipped, 1);
+  const finished = advance(next, false);
+  assert.equal(finished.finished, true);
+  assert.equal(finished.skipped, 1);
+});
+test("live grading preserves prefix, move number, draw history and original game", () => {
+  const chess = new Chess(game.frames[1]);
+  const history = [...game.history];
+  const turns = variationTurns(
+    game,
+    1,
+    [chess.move("c5"), chess.move("Nf3")],
+    book,
+  );
+  assert.equal(turns[0].prefix, "e2e4");
+  assert.equal(turns[1].prefix, "e2e4 c7c5");
+  assert.equal(turns[1].no, 2);
+  assert.equal(turns[0].move.color, "b");
+  assert.deepEqual(game.history, history);
+  const repeat = parse("1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 e5 *");
+  const repeated = variationTurns(
+    repeat,
+    7,
+    [new Chess(repeat.frames[7]).move("Ng8")],
+    book,
+  );
+  assert.equal(repeated[0].draw, true);
+});
+test("finishing a named opening with checkmate is Best", () => {
+  const mate = parse("1. f3 e5 2. g4 Qh4# 0-1").turns[3];
+  const actual = line(10000, mate.move.lan, 1);
+  assert.equal(
+    analyzeTurn(
+      { ...mate, book: true },
+      { lines: [actual], actual, verified: true },
+      false,
+    ).grade,
+    "Best",
   );
 });

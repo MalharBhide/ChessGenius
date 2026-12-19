@@ -1356,3 +1356,64 @@ body {
     font-size: 19px;
   }
 }
+.practiceChoice {
+  padding: 12px 0 0;
+}
+.practiceChoice .switch {
+  margin: 0 0 8px;
+}
+.practiceChoice .wide {
+  margin: 0;
+  color: var(--brand);
+}
+.practiceChoice .wide span {
+  background: var(--deep);
+  border-radius: 8px;
+  padding: 2px 9px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.practiceChoice small {
+  display: block;
+  text-align: center;
+  margin-top: 8px;
+}
+.retry progress {
+  margin: 12px 0 18px;
+}
+.retry h2 {
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.retry h2 .badge {
+  width: 30px;
+  height: 30px;
+}
+.retry .Win,
+.retry .Loss {
+  display: block;
+  font-size: 17px;
+  margin: 8px 0;
+}
+.liveGrade {
+  margin-top: 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--deep);
+  gap: 8px;
+}
+.liveGrade small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.path button .badge {
+  width: 18px;
+  height: 18px;
+}
+.path button {
+  gap: 5px;
+}
+.practiceChoice button:disabled {
+  opacity: 0.7;
+}

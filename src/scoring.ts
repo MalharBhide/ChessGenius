@@ -95,6 +95,7 @@ export function analyzeTurn(
   if (forced) grade = "Forced";
   else if (allowedMate) grade = "Deadly";
   else if (lostMate) grade = "Fumble";
+  else if (t.move.san.endsWith("#")) grade = "Best";
   else if (t.book && loss < 0.05) grade = "Textbook";
   else if (verified && isSac && stableOffer) grade = "Genius";
   else if (verified && only && stableOnly) grade = "Spectacular";
@@ -122,17 +123,38 @@ export function analyzeTurn(
   };
 }
 export type Finding = ReturnType<typeof analyzeTurn>;
-export function retryResult(t: Turn, comparison: Comparison, move: Move) {
-  const actual = comparison.lines.find((l) => l.pv[0] === move.lan);
+export function retryResult(
+  t: Turn,
+  comparison: Comparison,
+  move: Move,
+  extra?: Line,
+  draw = false,
+  previousLoss = 0,
+) {
+  const actual = [...comparison.lines, comparison.actual, extra].find(
+    (l) => l?.pv[0] === move.lan,
+  );
   if (!actual) return;
   const { grade } = analyzeTurn(
-    { ...t, move, book: false, draw: false },
-    { ...comparison, actual },
+    { ...t, move, book: false, draw },
+    {
+      ...comparison,
+      actual: draw
+        ? { ...actual, cp: 0, mate: undefined, expected: 0.5 }
+        : actual,
+    },
     offered(move),
+    previousLoss,
   );
-  return grade === "Genius" || grade === "Spectacular" || grade === "Best"
-    ? grade
-    : undefined;
+  return grade;
+}
+export function passesRetry(grade?: Grade) {
+  return (
+    grade === "Genius" ||
+    grade === "Spectacular" ||
+    grade === "Best" ||
+    grade === "Smart"
+  );
 }
 export function accuracy(
   findings: (Finding | undefined)[],

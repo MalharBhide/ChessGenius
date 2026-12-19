@@ -139,7 +139,7 @@ export function parse(
 }
 export type Game = ReturnType<typeof parse>;
 export type Turn = Game["turns"][number];
-function stage(g: Chess, i: number): Phase {
+export function stage(g: Chess, i: number): Phase {
   const weight = g
     .board()
     .flat()
