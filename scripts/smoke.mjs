@@ -45,6 +45,7 @@ try {
   await shot("review");
   await page.locator(".variations button").first().click();
   await page.getByText("Return to game").click();
+  assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
   await page.getByTitle("Share game").click();
   const href = await page.locator("dialog input").inputValue();
   assert(href.includes("#pgn="));
@@ -86,7 +87,69 @@ try {
     await page.evaluate(() => document.body.scrollWidth > innerWidth),
     false,
   );
+  // Exercise the importer on deterministic offline provider fixtures.
+  await click("New game");
+  const games = Array.from({ length: 12 }, (_, i) => ({
+    pgn: "1. e4 e5 1-0",
+    rules: "chess",
+    time_class: i % 2 ? "bullet" : "blitz",
+    white: { username: "example", result: "win" },
+    black: { username: "player" + i, result: "resigned" },
+    end_time: 1000000 + i,
+    url: "https://www.chess.com/game/live/" + i,
+  }));
+  await page.route("https://api.chess.com/**", (route) =>
+    route.fulfill({
+      json: route.request().url().endsWith("/archives")
+        ? {
+            archives: [
+              "https://api.chess.com/pub/player/example/games/2025/02",
+            ],
+          }
+        : { games },
+    }),
+  );
+  await page.getByLabel("Username").fill("example");
+  await click("Find games");
+  await page.locator(".game").first().waitFor();
+  assert.equal(await page.locator(".game").count(), 10);
+  assert.match(await page.locator(".game").first().innerText(), /player11/);
+  await click("Load more");
+  assert.equal(await page.locator(".game").count(), 12);
+  await page.getByLabel("Time", { exact: true }).selectOption("bullet");
+  assert.equal(await page.locator(".game").count(), 6);
+  await page.getByLabel("Side", { exact: true }).selectOption("b");
+  assert.equal(await page.locator(".game").count(), 0);
+  await click("New search");
+  await page.route("https://lichess.org/**", (route) =>
+    route.fulfill({
+      body:
+        JSON.stringify({
+          variant: "standard",
+          status: "mate",
+          id: "example1",
+          pgn: "1. e4 e5 1-0",
+          players: {
+            white: { user: { name: "example" } },
+            black: { user: { name: "demo" } },
+          },
+          speed: "blitz",
+          winner: "white",
+          createdAt: 1234567,
+        }) + "\n",
+    }),
+  );
+  await click("Lichess");
+  await page.getByLabel("Username").fill("example");
+  await click("Find games");
+  await page.locator(".game").first().waitFor();
+  assert.match(await page.locator(".game").first().innerText(), /demo/);
+  assert.deepEqual(
+    await page.evaluate(() => Object.keys(localStorage).sort()),
+    ["cg.username.Chess.com", "cg.username.Lichess"],
+  );
   assert.deepEqual(faults, []);
+  console.log("Passed both import fixtures, navigation and username storage");
 } catch (e) {
   console.log((await page.locator("body").innerText()).slice(0, 600));
   throw e;

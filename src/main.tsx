@@ -117,7 +117,9 @@ function App() {
     total = g.turns.length;
   const turn = g.turns[idx],
     current = r.findings[idx];
-  const base = retry ? idx : ply;
+  // Keep the reviewed ply selected while exploring either side of that move.
+  const replacesMove = variation && branch[0].before === g.frames[idx];
+  const base = retry || replacesMove ? idx : ply;
   const fen = branch.at(-1)?.after || g.frames[base];
   const side = flip ? "b" : "w";
   const free = variation || g.fenOnly || (ply === 0 && !retry);
@@ -240,7 +242,6 @@ function App() {
       if (m.lan === current?.lines[0].pv[0]) {
         setRetry("");
         toast("You found the top move!");
-        setPly(idx);
         if (audio) sound(true);
       } else {
         setRetry("Try again. Find the top move.");
@@ -255,7 +256,6 @@ function App() {
   function tryLine(uci: string) {
     const m = play(new Chess(position), uci);
     if (!free) {
-      setPly(idx);
       branchTo([m]);
       run(false);
       focus("");
