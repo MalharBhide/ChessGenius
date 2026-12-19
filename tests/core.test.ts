@@ -233,7 +233,7 @@ test("retry accepts Smart, Best, Spectacular and Genius", () => {
 });
 
 import { passesRetry, labels } from "../src/scoring.ts";
-import { advance, mistakes, variationTurns } from "../src/practice.ts";
+import { advance, replay, mistakes, variationTurns } from "../src/practice.ts";
 test("both retry modes use the same four success labels", () => {
   assert.deepEqual(labels.filter(passesRetry), [
     "Genius",
@@ -307,4 +307,28 @@ test("finishing a named opening with checkmate is Best", () => {
     ).grade,
     "Best",
   );
+});
+
+test("playing another answer retains one solved exercise until advancing", () => {
+  const queue = {
+    queue: [7, 12],
+    index: 0,
+    skipped: 0,
+    drill: true,
+    move: t.move,
+    reveal: true,
+    flipped: true,
+  };
+  const again = replay(queue, true);
+  assert.equal(again.solved, true);
+  assert.equal(again.move, undefined);
+  assert.equal(again.reveal, false);
+  assert.equal(again.flipped, true);
+  const miss = replay({ ...again, move: t.move }, false);
+  assert.equal(miss.solved, true);
+  assert.equal(advance(miss, true).skipped, 0);
+  const next = advance(replay(miss, true), false);
+  assert.equal(next.index, 1);
+  assert.equal(next.solved, false);
+  assert.equal(next.skipped, 0);
 });

@@ -263,6 +263,19 @@ try {
   await click("Hide best answer");
   assert.match(await square("c3").getAttribute("aria-label"), /white knight/);
   await shot("smart");
+  await reveal("e4");
+  await click("Try again");
+  await assertBottom("white");
+  assert.equal(await page.locator(".answerPreview").count(), 0);
+  assert.match(await page.locator(".retry").innerText(), /1 solved/);
+  await move("g2", "g4");
+  await page.locator(".retry .Deadly").waitFor();
+  assert.match(await page.locator(".retry").innerText(), /1 solved/);
+  await click("Try again");
+  await move("e2", "e4");
+  await page.locator(".retry .Best").waitFor();
+  assert.match(await page.locator(".retry").innerText(), /1 solved/);
+
   await click("Next mistake");
   await page.getByText("Mistake 2 of 2").waitFor();
   await assertBottom("black");
@@ -272,6 +285,10 @@ try {
   await move("d8", "h4");
   await page.locator(".retry .Best").waitFor();
   assert.equal(await page.locator(".answerPreview").count(), 0);
+  await click("Try again");
+  await assertBottom("black");
+  await move("d8", "h4");
+  await page.locator(".retry .Best").waitFor();
   await click("Finish practice");
   await page.getByText("2 solved · 0 skipped").waitFor();
   await click("Return to review");
@@ -324,6 +341,10 @@ try {
   assert.equal(await page.locator(".answerPreview").count(), 0);
   await move("d8", "h4");
   await page.locator(".retry .Best").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Try again" }).count(),
+    0,
+  );
   await click("Return to review");
   assert.equal(await page.locator(".decision h2").innerText(), before);
   await page.getByTitle("Previous move").click();
@@ -363,6 +384,31 @@ try {
   console.log(
     "Passed practice filters, Smart acceptance, Skip, restore and live grades",
   );
+  // The first exercise can itself be Black's. Reproduce the reported move-four board.
+  await click("New game");
+  await click("PGN");
+  await page
+    .locator("textarea")
+    .fill(
+      '[SetUp "1"]\n[FEN "rnbqkbnr/pp1p2pp/2p1pp2/4P3/3P4/2N5/PPP2PPP/R1BQKBNR b KQkq - 0 4"]\n[Result "1-0"]\n\n4... g5 5. Qh5+ 1-0',
+    );
+  await click("Analyze game");
+  await page.getByText("Start review").waitFor();
+  await page
+    .locator(".practiceChoice")
+    .getByText("Both", { exact: true })
+    .click();
+  await startPractice();
+  await page.getByText("Black to move").waitFor();
+  await assertBottom("black");
+  assert.match(await page.locator(".retry").innerText(), /Move 4/);
+  await page
+    .getByRole("button", { name: "Show best answer", exact: true })
+    .click();
+  await page.locator(".board .arrow").waitFor({ state: "attached" });
+  assert.match(await page.locator(".answerPreview b").innerText(), /4…/);
+  assert.match(await page.locator(".retry").innerText(), /0 solved/);
+  await shot("blackFirst");
   assert.deepEqual(faults, []);
   console.log("Passed both import fixtures, navigation and username storage");
 } catch (e) {

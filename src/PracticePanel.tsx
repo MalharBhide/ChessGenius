@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { type Turn } from "./game.ts";
 import { type Grade, passesRetry } from "./scoring.ts";
-import { type Retry, advance } from "./practice.ts";
+import { type Retry, advance, replay } from "./practice.ts";
 import { Badge } from "./report.tsx";
 
 export function PracticePanel({
@@ -30,6 +30,7 @@ export function PracticePanel({
 }) {
   const { index, queue, skipped, move, drill, finished } = retry;
   const correct = passesRetry(result?.grade);
+  const solved = correct || !!retry.solved;
   const checking = move && !result;
   const last = index === queue.length - 1;
   return (
@@ -50,11 +51,11 @@ export function PracticePanel({
                   Mistake {index + 1} of {queue.length}
                 </b>
                 <small>
-                  {index - skipped + Number(correct)} solved · {skipped} skipped
+                  {index - skipped + Number(solved)} solved · {skipped} skipped
                 </small>
               </header>
               <progress
-                value={index + Number(correct)}
+                value={index + Number(solved)}
                 max={queue.length}
                 aria-label="Mistakes completed"
               />
@@ -82,20 +83,19 @@ export function PracticePanel({
               </strong>
             </>
           )}
-          {move && !checking && !correct && (
+          {move && !checking && (drill || !correct) && (
             <button
-              className="primary wide"
-              onClick={() =>
-                update({ ...retry, move: undefined, reveal: false })
-              }
+              className={solved ? "secondary wide" : "primary wide"}
+              onClick={() => update(replay(retry, correct))}
             >
               <RotateCcw />
               Try again
             </button>
           )}
-          {drill && correct && (
+          {drill && solved && (
             <button
               className="primary wide"
+              disabled={!!checking}
               onClick={() => update(advance(retry, false))}
             >
               {last ? (
@@ -140,7 +140,7 @@ export function PracticePanel({
               </span>
             </div>
           )}
-          {drill && !correct && (
+          {drill && !solved && (
             <button
               className="secondary wide"
               disabled={!!checking}

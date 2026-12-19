@@ -63,6 +63,7 @@ export type Retry = {
   skipped: number;
   flipped?: boolean;
   reveal?: boolean;
+  solved?: boolean;
   finished?: boolean;
 };
 export function mistakes(
@@ -79,15 +80,25 @@ export function mistakes(
       : [],
   );
 }
+// Replaying an exercise keeps any earned credit until the queue advances.
+export function replay(r: Retry, correct: boolean): Retry {
+  return {
+    ...r,
+    move: undefined,
+    reveal: false,
+    solved: correct || !!r.solved,
+  };
+}
 export function advance(r: Retry, skip: boolean): Retry {
   const last = r.index === r.queue.length - 1;
   return {
     ...r,
     move: undefined,
+    solved: false,
     flipped: undefined,
     reveal: false,
     index: last ? r.index : r.index + 1,
-    skipped: r.skipped + Number(skip),
+    skipped: r.skipped + Number(skip && !r.solved),
     finished: last,
   };
 }
