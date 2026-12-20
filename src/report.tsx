@@ -3,7 +3,7 @@ import { Branches, type BranchProps } from "./Branches.tsx";
 import { ratingPool } from "./rating.ts";
 import { useLayoutEffect, useRef } from "react";
 import { type Color } from "chess.js";
-import { ArrowRight, RotateCcw } from "lucide-react";
+import { ArrowRight, RotateCcw, Trophy } from "lucide-react";
 import { Badge } from "./Badge.tsx";
 import { accuracy, important, labels, type Grade } from "./scoring.ts";
 import { phases, type Game, sanLine } from "./game.ts";
@@ -64,6 +64,7 @@ export function Summary({
   choose,
   practice,
   resume,
+  setup,
 }: {
   g: Game;
   r: Report;
@@ -74,6 +75,7 @@ export function Summary({
   choose: (value: PracticeSide) => void;
   practice: (queue: number[]) => void;
   resume?: () => void;
+  setup?: () => void;
 }) {
   const queue = mistakes(r.findings, side, selected);
   const sides: Color[] = ["w", "b"];
@@ -119,6 +121,12 @@ export function Summary({
       <button className="primary wide" onClick={resume ?? (() => jump(1))}>
         {resume ? "Resume review" : "Start review"} <ArrowRight />
       </button>
+      {setup && (
+        <button className="link wide" onClick={setup}>
+          <Trophy />
+          Set up achievements
+        </button>
+      )}
       {r.done && (
         <div className="practiceChoice">
           <div className="switch" role="group" aria-label="Practice side">

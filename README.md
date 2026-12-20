@@ -19,6 +19,14 @@ Review finished standard chess games with Stockfish 19 Lite on your own device. 
 
 A public Chess.com game link requires the player and UTC archive month unless found in loaded results. Lichess supports direct links. Both services may delay exports or limit access. The importer contacts the selected provider. Browser storage remembers the last username per platform, the board palette and light or dark mode. Reloading the same tab uses sessionStorage to recover the game, position, orientation and variations when storage permits. Evaluations are recomputed. Reloading in practice returns to the exercise position in review. Returning home clears the saved game. The update button lets you reload when a new build is detected. Prefer local PGN for private games. Do not use analysis during play.
 
+## Achievements
+
+Open **Achievements → Manage profile** and save your Chess.com or Lichess username, or both. You can also set up your profile on the report for an imported game. A player search alone never changes your profile. Open a locked medal to see its goal. New medals appear when analysis finishes. Closing the announcement keeps all the medals you earned.
+
+Only finished provider games and imported PGNs matching your profile count. If both names match, choose your side. Demos, shared links, retries and variations never earn medals. Game accuracy uses the original unrounded report. Medals needing a phase, rating or clock require that information in the game.
+
+One browser profile keeps usernames, earned dates, cumulative counts and hashed game identifiers under `cg.achievements.local.v1`. Reopening the same game does not increase counts. When timestamps are missing, identical moves by the same players on the same date may count as one game. Changing usernames or updating the site at the same address preserves progress. Export JSON before clearing browser data or changing devices. Import replaces the collection after confirmation. Reset keeps usernames and unrelated settings.
+
 ## Develop
 
 Use Node 24 with npm. No API keys or environment configuration are required.

@@ -1,0 +1,233 @@
+body:has(.awards[open]) {
+  overflow: hidden;
+}
+.awardWarning {
+  text-align: center;
+  padding: 0 12px;
+}
+.awards {
+  width: min(440px, 94vw);
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+  padding: 30px;
+  box-shadow: 0 18px 72px #08081040;
+  overflow-wrap: anywhere;
+}
+.awards button {
+  min-height: 44px;
+  transition: none;
+}
+.awards button:active:not(:disabled) {
+  transform: none;
+}
+.awardClose {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  color: var(--faint);
+}
+.awards input[hidden] {
+  display: none;
+}
+.awardProfile h2 {
+  padding-right: 29px;
+}
+.awardProfile form {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.awardProfile .wide {
+  margin-top: 10px;
+}
+.backupActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.backupActions button {
+  white-space: nowrap;
+  font-size: 14px;
+}
+.awardPage {
+  width: 100%;
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background: var(--deep);
+  border: 0;
+  border-radius: 0;
+}
+.awardPage .awardClose {
+  position: fixed;
+  z-index: 5;
+  top: 14px;
+  right: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.album {
+  max-width: 1568px;
+  margin: auto;
+  padding: 52px clamp(24px, 4.45vw, 64px) 64px;
+}
+.albumHead {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 28px;
+}
+.albumHead > div {
+  width: min(410px, 100%);
+}
+.albumHead h1 {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 12px;
+}
+.albumHead h1 svg {
+  width: 34px;
+  height: 34px;
+  color: var(--brand);
+}
+.albumHead button {
+  flex: none;
+  padding: 0 18px;
+}
+.awardMeter {
+  display: grid;
+  gap: 6px;
+  color: var(--faint);
+  font-weight: 700;
+  font-size: 15px;
+}
+.awardMeter progress {
+  height: 8px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.albumGrid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 12px;
+  grid-auto-rows: 1fr;
+}
+.medal {
+  width: 100%;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 18px 8px 12px;
+  line-height: 1.2;
+  box-shadow: 0 3px 9px #10102008;
+}
+.medal:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--brand);
+}
+.medal strong {
+  font-family: "Outfit Variable", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+.medal[data-earned="true"] {
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--line));
+}
+.medal img {
+  width: min(80px, 95%);
+  object-fit: contain;
+}
+.medal .awardMeter {
+  width: 100%;
+  font-size: 12px;
+  gap: 4px;
+}
+.medalDetail {
+  text-align: center;
+  padding-top: 42px;
+}
+.medalDetail img {
+  display: block;
+  width: 160px;
+  height: 160px;
+  margin: 0 auto 18px;
+}
+.medalDetail small {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.medalDetail strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand);
+}
+.medalDetail p {
+  font-size: 16px;
+  margin: 12px 0 22px;
+}
+@media (max-width: 1120px) {
+  .albumGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .navRight .engine {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .achievementsText {
+    display: none;
+  }
+}
+@media (max-width: 630px) {
+  .albumGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .album {
+    padding: 60px 16px 24px;
+  }
+  .albumHead {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .albumHead > div {
+    width: 100%;
+  }
+  .albumHead h1 {
+    font-size: 29px;
+  }
+  .albumHead h1 svg {
+    width: 28px;
+    height: 28px;
+  }
+  .albumHead button {
+    width: 100%;
+  }
+  .awards:not(.awardPage) {
+    padding: 28px 18px;
+  }
+  .medalDetail img {
+    width: 132px;
+    height: 132px;
+  }
+}
+@media (max-width: 380px) {
+  .navRight .smallPrimary {
+    font-size: 13px;
+    padding: 0 4px;
+  }
+  .navRight button {
+    padding: 0 4px;
+  }
+}

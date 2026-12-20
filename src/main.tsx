@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { Chess, DEFAULT_POSITION, type Move } from "chess.js";
 import {
   Settings2,
+  Trophy,
   Share2,
   Download,
   Plus,
@@ -36,6 +37,7 @@ import {
 import "@fontsource-variable/outfit/index.css";
 import "@fontsource-variable/nunito-sans/index.css";
 import "./app.css";
+import { useAchievements } from "./Achievements.tsx";
 import { opera, openingIndex, parse, play, type Game } from "./game.ts";
 import { opposite } from "./game.ts";
 import { useAnalysis, useAttempt } from "./useAnalysis.ts";
@@ -395,7 +397,13 @@ function App() {
     back: variation || retry ? leave : reset,
     auto,
   });
+  const [source, setSource] = useState(initial?.pendingImport);
+  const awards = useAchievements(g, r, source, mode === "summary", () => {
+    if (started && bookmark.current) leave();
+    else jump(1);
+  });
   function loadGame(game: Game, black = false, home = false) {
+    setSource(undefined);
     bookmark.current = undefined;
     restoring.current = false;
     markStarted(false);
@@ -422,8 +430,10 @@ function App() {
     black = false,
     speed = "",
     platform = "",
+    gameId = "",
   ) {
     loadGame(parse(raw, book, fenOnly, speed, platform), black);
+    if (!fenOnly) setSource(gameId);
     if (speed && platform) chooseSide(black ? "b" : "w");
   }
   function startLine(origin: number, path: Move[]) {
@@ -477,6 +487,7 @@ function App() {
       ? undefined
       : {
           game: g,
+          pendingImport: awards.pendingImport,
           summary:
             mode === "summary" ||
             (mode === "import" && previousMode.current === "summary"),
@@ -502,6 +513,17 @@ function App() {
             <span className="engine">
               <i /> Stockfish 19
             </span>
+            <button
+              title="Achievements"
+              aria-label="Achievements"
+              onClick={() => {
+                run(false);
+                awards.open();
+              }}
+            >
+              <Trophy />
+              <span className="achievementsText">Achievements</span>
+            </button>
             {mode !== "home" && (
               <button onClick={home} title="Home">
                 <House />
@@ -553,6 +575,12 @@ function App() {
           </div>
         </div>
       </nav>
+      {awards.dialogs}
+      {awards.warning && (
+        <p role="alert" className="awardWarning">
+          {awards.warning}
+        </p>
+      )}
       {session.update && (
         <button
           className="link wide"
@@ -710,7 +738,7 @@ function App() {
           {importing ? (
             <Importer
               open={open}
-              demo={() => open(opera)}
+              demo={() => loadGame(parse(opera, book))}
               back={
                 mode === "import"
                   ? () => setMode(previousMode.current)
@@ -802,6 +830,7 @@ function App() {
                 (mode === "summary" ? (
                   <Summary
                     {...{ g, r, jump }}
+                    setup={awards.setup}
                     side={practiceSide}
                     selected={selected}
                     selectCategories={selectCategories}

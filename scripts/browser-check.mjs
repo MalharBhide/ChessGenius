@@ -6,7 +6,7 @@ const server = await preview({
   preview: { host: "127.0.0.1", port: 4173, strictPort: true },
 });
 try {
-  for (const script of ["smoke", "regression"]) {
+  for (const script of ["smoke", "regression", "achievements"]) {
     const child = spawn(process.execPath, ["scripts/" + script + ".mjs"], {
       stdio: "inherit",
       env: {

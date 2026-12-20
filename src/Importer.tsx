@@ -41,6 +41,7 @@ export function Importer({
     flipped?: boolean,
     speed?: string,
     platform?: Provider,
+    gameId?: string,
   ) => void;
   demo: () => void;
   back?: () => void;
@@ -141,7 +142,7 @@ export function Importer({
         const { id, provider: p } = link;
         if (p === "Lichess") {
           const pgn = await lichessGame(id);
-          if (active.current) open(pgn, false, link.black, "", p);
+          if (active.current) open(pgn, false, link.black, "", p, id);
           return;
         }
         const found =
@@ -152,7 +153,7 @@ export function Importer({
             "Game not found. Check the player and month or paste the PGN.",
           );
         if (active.current)
-          open(found.pgn, false, found.side === "b", found.speed, p);
+          open(found.pgn, false, found.side === "b", found.speed, p, id);
       } else open(text, tab === 3);
     });
   }
@@ -227,7 +228,7 @@ export function Importer({
             className="row game"
             onClick={() =>
               safe(async () =>
-                open(r.pgn, false, r.side === "b", r.speed, provider),
+                open(r.pgn, false, r.side === "b", r.speed, provider, r.id),
               )
             }
           >

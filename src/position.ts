@@ -1,6 +1,7 @@
 import { Chess } from "chess.js";
 import { parse, play, type Game } from "./game.ts";
 import type { Variation } from "./practice.ts";
+import { providerLink } from "./collection.ts";
 import { exportGame } from "./export.ts";
 
 function encodeLine(v: Variation) {
@@ -61,6 +62,7 @@ export function readPosition(hash: string, book: Map<string, string>) {
 }
 
 export type Session = ReturnType<typeof readPosition> & {
+  pendingImport?: string;
   paths: Variation[];
   flip: boolean;
   keys: boolean;
@@ -74,8 +76,26 @@ export function storeSession(s: Session) {
       s.summary ? undefined : s.ply,
       s.variation,
     );
+    // Preserve unfinished import matching across a tab reload. This metadata
+    // is never added to share links or to the achievement collection.
+    const h = s.game.headers;
+    const link =
+      s.pendingImport === undefined ? undefined : providerLink(s.game);
     const data = JSON.stringify({
       hash,
+      pending:
+        s.pendingImport === undefined
+          ? undefined
+          : {
+              id:
+                s.pendingImport ||
+                (link && (!h.GamePlatform || link.provider === h.GamePlatform)
+                  ? link.id
+                  : ""),
+              platform: h.GamePlatform || link?.provider,
+              date: h.UTCDate,
+              time: h.UTCTime || h.StartTime || h.Time,
+            },
       paths: s.paths.map(encodeLine),
       flip: s.flip,
       keys: s.keys,
@@ -101,8 +121,21 @@ export function restoreSession(book: Map<string, string>): Session | undefined {
     const saved = JSON.parse(raw);
     if (!Array.isArray(saved.paths) || saved.paths.length > 200) throw Error();
     const main = readPosition(saved.hash, book);
+    const p = saved.pending;
+    const pendingImport =
+      typeof p?.id === "string" && /^[a-zA-Z0-9]{0,32}$/.test(p.id)
+        ? p.id
+        : undefined;
+    if (pendingImport !== undefined) {
+      const h = main.game.headers;
+      if (p.platform === "Chess.com" || p.platform === "Lichess")
+        h.GamePlatform = p.platform;
+      if (typeof p.date === "string") h.UTCDate = p.date;
+      if (typeof p.time === "string") h.UTCTime = p.time;
+    }
     return {
       ...main,
+      pendingImport,
       paths: saved.paths.map((v: string) => decodeLine(main.game, v)),
       flip: saved.flip === true,
       keys: saved.keys === true,
