@@ -43,6 +43,43 @@ try {
   await click("Start review");
   await page.locator(".variations button").first().waitFor();
   await shot("review");
+  // Compare the dot centers with the actual rendered curve. Clicking the
+  // slider directly must agree with clicking a move, even near either end.
+  const graph = page.locator(".graph");
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await graph.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".graph");
+      const points = el.querySelector("polyline").points;
+      const buttons = el.querySelectorAll(".graphMarker");
+      const dots = el.querySelectorAll(".graphAnchors circle");
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return (
+        buttons.length > 0 &&
+        dots.length === buttons.length &&
+        [...buttons].every((btn, i) => {
+          const ply =
+            2 * parseInt(btn.title) - (btn.title.includes("…") ? 0 : 1);
+          const point = points[ply];
+          const box = dots[i].getBoundingClientRect();
+          return (
+            Math.abs(box.x + box.width / 2 - x - (point.x * width) / 100) <
+              0.5 &&
+            Math.abs(box.y + box.height / 2 - y - (point.y * height) / 100) <
+              0.5
+          );
+        })
+      );
+    });
+    for (const ply of [1, 5, 16, 30, 32]) {
+      const rect = await graph.boundingBox();
+      await graph.locator("input").click({
+        position: { x: (rect.width * ply) / 33, y: rect.height - 4 },
+      });
+      assert.equal(await graph.locator("input").inputValue(), String(ply));
+    }
+  }
   const marker = page
     .locator(".graphMarker")
     .filter({ has: page.locator(".Genius") })
@@ -55,6 +92,8 @@ try {
   await page.getByRole("slider", { name: "Jump to position" }).fill("1");
   assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
   await page.locator(".variations button").first().click();
+  await click("New game");
+  await click("Back to analysis");
   await page.getByText("Return to game").click();
   assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
   const reviewScroll = () =>
@@ -154,7 +193,7 @@ try {
         JSON.stringify({
           variant: "standard",
           status: "mate",
-          id: "example1",
+          id: "12345678",
           pgn: "1. e4 e5 1-0",
           players: {
             white: { user: { name: "example" } },
@@ -193,6 +232,12 @@ try {
   await click("Find games");
   await page.locator(".game .analyzed").waitFor();
   await click("New search");
+  await click("Chess.com");
+  await click("Game link");
+  await page
+    .getByPlaceholder("https://…")
+    .fill("https://www.chess.com/game/live/12345678");
+  await page.getByLabel("Month").waitFor();
   // A pasted provider PGN should mark just its own row without a profile.
   await click("PGN");
   await page
@@ -208,11 +253,19 @@ try {
     page
       .locator(".landing .board")
       .evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+  await page.setViewportSize({ width: 375, height: 810 });
   const beforeSearch = await boardTop();
+  assert(
+    beforeSearch <
+      (await page
+        .locator("aside")
+        .evaluate((e) => e.getBoundingClientRect().top + window.scrollY)),
+  );
   await click("Find games");
   await page.locator(".game").nth(1).locator(".analyzed").waitFor();
   assert.equal(await page.locator(".game .analyzed").count(), 1);
   assert.equal(await boardTop(), beforeSearch);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await click("New search");
   await page.getByTitle("Settings").click();
   assert(page.url().endsWith("/Settings/"));
@@ -303,6 +356,10 @@ try {
   await page.locator(".board .arrow").waitFor({ state: "detached" });
   await move("g2", "g4");
   await page.locator(".retry .Deadly").waitFor();
+  await click("New game");
+  await click("Back to analysis");
+  await page.locator(".retry .Deadly").waitFor();
+  await page.getByText("Mistake 1 of 2").waitFor();
   await click("Continue playing");
   await page.locator(".variations button").nth(2).waitFor();
   await move("e5", "e4");

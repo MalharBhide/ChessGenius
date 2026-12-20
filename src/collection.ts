@@ -88,10 +88,10 @@ export async function identity(g: Game, id: string): Promise<Identity> {
   ]);
 }
 export function seen(c: Collection, [moves, time, id]: Identity) {
-  // PGN downloads may omit the original time. Avoid crediting those twice.
-  return c.games.some(
-    ([m, t, p]) =>
-      (id && p === id) || (m === moves && (!t || !time || t === time)),
+  // Two known provider IDs are definitive. Use moves and timestamps only
+  // when at least one copy lacks an ID (e.g. an annotated PGN export).
+  return c.games.some(([m, t, p]) =>
+    id && p ? p === id : m === moves && (!t || !time || t === time),
   );
 }
 

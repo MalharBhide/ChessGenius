@@ -3,10 +3,16 @@ import { Branches, type BranchProps } from "./Branches.tsx";
 import { ratingPool } from "./rating.ts";
 import { graphHeight, graphMarkers } from "./graph.ts";
 import { useLayoutEffect, useRef, useState } from "react";
-import { type Color } from "chess.js";
+import { type Color, type Move } from "chess.js";
 import { ArrowRight, RotateCcw, Trophy } from "lucide-react";
 import { Badge } from "./Badge.tsx";
-import { accuracy, important, labels, type Grade } from "./scoring.ts";
+import {
+  accuracy,
+  important,
+  labels,
+  type Grade,
+  type Finding,
+} from "./scoring.ts";
 import { phases, type Game, sanLine } from "./game.ts";
 import { type Report } from "./review.ts";
 import { type Line } from "./engine.ts";
@@ -242,6 +248,7 @@ export function Summary({
   );
 }
 export function MoveList({
+  live,
   g,
   r,
   ply,
@@ -250,6 +257,7 @@ export function MoveList({
   tree,
 }: {
   tree: BranchProps;
+  live?: ReadonlyMap<Move, Finding>;
   g: Game;
   r: Report;
   ply: number;
@@ -281,7 +289,10 @@ export function MoveList({
           <small>{n}.</small>
           {[0, 1].map((k) => {
             const i = row[k],
-              f = r.findings[i];
+              f =
+                i === undefined
+                  ? undefined
+                  : (r.findings[i] ?? live?.get(g.turns[i].move));
             return i === undefined || (keys && !key(i)) ? (
               <span key={k} />
             ) : (
@@ -332,7 +343,7 @@ export function Graph({
   useLayoutEffect(() => {
     const node = container.current;
     if (!node) return;
-    const measure = () => setWidth(node.clientWidth);
+    const measure = () => setWidth(node.getBoundingClientRect().width);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
@@ -374,6 +385,14 @@ export function Graph({
           vectorEffect="non-scaling-stroke"
         />
       </svg>
+      <svg className="graphAnchors" aria-hidden="true">
+        {markers.map(({ ply: target, x, y, iconY }) => (
+          <line key={target} x1={x} x2={x} y1={y} y2={iconY} />
+        ))}
+        {markers.map(({ ply: target, x, y }) => (
+          <circle key={target} cx={x} cy={y} r="3" />
+        ))}
+      </svg>
       <input
         type="range"
         aria-label="Jump to position"
@@ -382,7 +401,7 @@ export function Graph({
         value={ply}
         onChange={(e) => jump(+e.target.value)}
       />
-      {markers.map(({ ply: target, grade, x, lane }) => {
+      {markers.map(({ ply: target, grade, x, iconY }) => {
         const { no, move } = g.turns[target - 1];
         const label =
           no + (move.color === "w" ? ". " : "… ") + move.san + " · " + grade;
@@ -390,7 +409,7 @@ export function Graph({
           <button
             key={target}
             className="graphMarker"
-            style={{ left: x - 10, top: lane * 20 }}
+            style={{ left: x - 10, top: iconY - 10 }}
             aria-label={label}
             title={label}
             aria-current={ply === target}

@@ -829,12 +829,29 @@ progress {
   overflow-wrap: anywhere;
 }
 .graph {
-  height: 66px;
   position: relative;
+  margin: 16px 11px 0;
+  background: #333547;
+}
+.graph::before {
+  content: "";
+  position: absolute;
+  inset: 0 -11px;
   border-radius: 9px;
   background: #333547;
-  overflow: hidden;
-  margin-top: 16px;
+}
+.graph .graphAnchors {
+  overflow: visible;
+  pointer-events: none;
+}
+.graphAnchors line {
+  stroke: #7160ba;
+  stroke-width: 1.5;
+}
+.graphAnchors circle {
+  fill: #423574;
+  stroke: #fff;
+  stroke-width: 1.3;
 }
 .graph > svg,
 .graph input {
@@ -846,8 +863,20 @@ progress {
   stroke-width: initial;
 }
 .graph input {
+  appearance: none;
+  padding: 0;
+  border: 0;
   opacity: 0;
   cursor: crosshair;
+}
+/* Match the full SVG domain, with no invisible thumb inset at either end. */
+.graph input::-webkit-slider-thumb {
+  appearance: none;
+  width: 0;
+}
+.graph input::-moz-range-thumb {
+  width: 0;
+  border: none;
 }
 .graphMarker {
   position: absolute;
@@ -1003,9 +1032,6 @@ dialog p {
   }
   aside {
     max-height: none;
-  }
-  aside:has(.import) {
-    order: -1;
   }
   .navInner {
     height: 62px;

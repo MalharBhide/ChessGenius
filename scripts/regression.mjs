@@ -39,7 +39,18 @@ async function share() {
   return other;
 }
 try {
+  await page.goto(url + "?before");
   await page.goto(url);
+  await click("Achievements");
+  await click("Settings");
+  await click("Back to home");
+  await page.waitForURL(url);
+  await page.goBack();
+  await page.waitForURL(url + "?before");
+  await page.goto(url);
+  await page.goto(url + "#pgn=" + encodeURIComponent("1. d4 d5 *") + "&ply=1");
+  await expectPiece("d4", "white pawn");
+  await page.getByTitle("Home", { exact: true }).click();
   await move("e2", "e4");
   const fresh = await share();
   await expectPiece("e4", "white pawn", fresh);
@@ -84,6 +95,11 @@ try {
   assert.equal(await page.getByText("Game report").count(), 0);
   await page.getByTitle("Previous move").click();
   await expectPiece("b8", "black knight");
+  await move("b8", "c6");
+  await page.locator(".liveGrade .badge").waitFor();
+  await page.locator(".board .badge").waitFor();
+  await page.getByTitle("Previous move").click();
+  await expectPiece("b8", "black knight");
   await move("d7", "d6");
   await page.locator(".liveGrade .badge").waitFor();
   await click("Return to game");
@@ -113,8 +129,12 @@ try {
   await page.getByText("The Opera Game").click();
   await click("Cancel analysis");
   await page.getByText("Analysis cancelled.", { exact: false }).waitFor();
+  await click("Start review");
+  await page.getByText(/Top moves unavailable/).waitFor();
+  assert.equal(await page.locator(".variations").count(), 0);
+  await click("Report");
   await click("Retry analysis");
-  await page.getByText("Start review").waitFor({ timeout: 40000 });
+  await page.getByText("Resume review").waitFor({ timeout: 40000 });
   await page.locator(".practiceChoice .categories summary").click();
   const toggle = page.locator(".categories input");
   const count = async () =>
@@ -125,7 +145,7 @@ try {
   assert.equal(await count(), 0);
   await toggle.first().check();
   assert((await count()) > 0 && (await count()) < total);
-  await click("Start review");
+  await click("Resume review");
   await page.locator(".moveList button").nth(8).click();
   const original = await page.locator(".decision h2").innerText();
   await click("Explore from here");

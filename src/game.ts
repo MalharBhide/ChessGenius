@@ -5,6 +5,8 @@ import {
   type Move,
   type Square,
 } from "chess.js";
+import { gameLink } from "./imports.ts";
+
 export type Phase = "Opening" | "Middlegame" | "Endgame";
 export const phases: Phase[] = ["Opening", "Middlegame", "Endgame"];
 export const value: Record<string, number> = {
@@ -67,6 +69,27 @@ export function gameType(headers: Record<string, string>, providerSpeed = "") {
   }
   return speed ? speed[0].toUpperCase() + speed.slice(1) : "";
 }
+// chess.js may normalize the en passant target or reconstruct a captured
+// pawn during replay. Inspect the original setup before reading the history.
+function validateEnPassant(fen: string) {
+  const [, turn, , target, half] = fen.trim().split(/\s+/);
+  if (!target || target === "-") return;
+  const b = new Chess(fen);
+  const white = turn === "w";
+  const pawn = b.get((target[0] + (white ? "5" : "4")) as Square);
+  if (
+    target[1] !== (white ? "6" : "3") ||
+    b.get(target as Square) ||
+    b.get((target[0] + (white ? "7" : "2")) as Square) ||
+    pawn?.type !== "p" ||
+    pawn.color === turn ||
+    Number(half ?? 0) !== 0
+  )
+    throw Error(
+      "Invalid en passant target. Check the last pawn move or use - in the FEN.",
+    );
+}
+
 function validateStart(fen: string) {
   const b = new Chess(fen);
   const previous = opposite(b.turn());
@@ -133,6 +156,8 @@ export function parse(
   const g = fenOnly ? new Chess(raw) : new Chess();
   if (!fenOnly) g.loadPgn(raw);
   const headers = g.getHeaders();
+  const setup = fenOnly ? raw : headers.FEN;
+  if (setup) validateEnPassant(setup);
   const source = platform || headers.GamePlatform || headers.Site || "";
   headers.GamePlatform =
     /^(?:https?:\/\/)?(?:www\.)?lichess(?:\.org)?(?:\/|$)/i.test(source)
@@ -140,6 +165,13 @@ export function parse(
       : /^(?:https?:\/\/)?(?:www\.)?chess\.com(?:\/|$)/i.test(source)
         ? "Chess.com"
         : "";
+  if (!headers.GamePlatform && headers.Link) {
+    try {
+      headers.GamePlatform = gameLink(headers.Link).provider;
+    } catch {
+      // An unrelated URL is not a platform identifier.
+    }
+  }
   headers.GameSpeed = gameType(headers, speed);
   if (headers.Variant && !/^(standard|chess|normal)$/i.test(headers.Variant))
     throw Error("Only standard chess is supported.");
@@ -161,7 +193,14 @@ export function parse(
   let opening = "",
     bookEnd = 0,
     sequence = "";
+  let automaticDraw = moves.length > 0 && drawState(game, frames).draw;
   const turns = moves.map((move, i) => {
+    if (automaticDraw)
+      throw Error(
+        "The PGN continues after an automatic draw. Remove the moves starting with " +
+          move.san +
+          " and check the result.",
+      );
     const legal = game.moves().length;
     const prefix = history.join(" ");
     const no = game.moveNumber();
@@ -175,6 +214,8 @@ export function parse(
       opening = match;
       bookEnd = i + 1;
     }
+    const status = drawState(game, frames);
+    automaticDraw = status.draw;
     return {
       move,
       legal,
@@ -183,9 +224,37 @@ export function parse(
       clock: clocks.get(game.fen()),
       prefix,
       book: false,
-      ...drawState(game, frames),
+      ...status,
     };
   });
+  // Only enforce outcomes determined by the board. Resignation, timeouts,
+  // agreed draws and claimable draws may end on nonterminal positions.
+  if (!fenOnly && (game.isCheckmate() || automaticDraw)) {
+    // loadPgn lets the final move-text result override a conflicting tag.
+    // Check both declarations so an invalid tag cannot slip through.
+    const tag = raw.match(/^\s*\[Result\s+"(1-0|0-1|1\/2-1\/2)"\s*\]/m)?.[1];
+    const contradicts = (expected: string) =>
+      [tag, headers.Result].some(
+        (value) => value && value !== "*" && value !== expected,
+      );
+
+    if (game.isCheckmate()) {
+      const winner = game.turn() === "w" ? "Black" : "White";
+      const result = winner === "White" ? "1-0" : "0-1";
+      if (contradicts(result))
+        throw Error(
+          "The PGN result contradicts checkmate. " +
+            winner +
+            " won. Check the result (" +
+            result +
+            ").",
+        );
+    }
+    if (automaticDraw && contradicts("1/2-1/2"))
+      throw Error(
+        "The final position is an automatic draw. Check the PGN result (1/2-1/2).",
+      );
+  }
   turns.forEach((t, i) => (t.book = i < bookEnd));
   return {
     raw,

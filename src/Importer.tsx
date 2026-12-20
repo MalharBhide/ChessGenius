@@ -323,6 +323,10 @@ export function Importer({
                   disabled={loading}
                   aria-pressed={p === provider}
                   onClick={() => {
+                    if (provider !== p) {
+                      page.current = null;
+                      setRows([]);
+                    }
                     setProvider(p);
                     setUser(saved(p));
                     error("");
