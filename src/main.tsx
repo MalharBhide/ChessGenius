@@ -604,6 +604,11 @@ function App() {
             Review Chess.com and Lichess games with Stockfish 19. Compare three
             lines and replay the moments that changed the game.
           </p>
+          {!awards.hasProfile && (
+            <button className="link" onClick={awards.openProfile}>
+              <Trophy /> Save your progress
+            </button>
+          )}
         </div>
       )}
       <main className={importing ? "landing" : ""}>

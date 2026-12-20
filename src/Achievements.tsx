@@ -227,7 +227,10 @@ function Profile({
               chess: names.chess.trim(),
               lichess: names.lichess.trim(),
             };
-            if (!validNames(next) || !(next.chess || next.lichess)) {
+            if (
+              !validNames(next) ||
+              !(next.chess || next.lichess || c.names.chess || c.names.lichess)
+            ) {
               error(
                 "Enter a username using letters, numbers, hyphens or underscores.",
               );
@@ -468,6 +471,11 @@ export function useAchievements(
   return {
     pendingImport: processed.current === g ? undefined : source,
     open: () => show(true),
+    hasProfile: !!(c.names.chess || c.names.lichess),
+    openProfile: () => {
+      show(true);
+      manage(true);
+    },
     setup:
       source !== undefined && r.done && !c.names.chess && !c.names.lichess
         ? () => manage(true)
