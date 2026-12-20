@@ -169,20 +169,12 @@ function Goal({ medal, c }: { medal: Medal; c: Collection }) {
     return <Meter value={c.totals.accurate} max={5} label="games" />;
   return null;
 }
-function Grid({
-  c,
-  manage,
-  close,
-}: {
-  c: Collection;
-  manage: () => void;
-  close: () => void;
-}) {
+function Grid({ c, manage }: { c: Collection; manage: () => void }) {
   const [detail, select] = useState<Medal>();
   const date = detail && c.earned[detail.id];
   return (
     <>
-      <Modal title="Achievements" style="awardPage" close={close}>
+      <section className="awardPage" aria-label="Achievements">
         <div className="album">
           <div className="albumHead">
             <div>
@@ -219,7 +211,7 @@ function Grid({
             })}
           </div>
         </div>
-      </Modal>
+      </section>
       {detail && (
         <Modal
           title={detail.name}
@@ -420,12 +412,16 @@ export function useAchievements(
   r: Report,
   source: string | undefined,
   summary: boolean,
+  grid: boolean,
   start: () => void,
 ) {
   const [stored, update] = useState(load);
   const c = stored ?? blank();
-  const [grid, show] = useState(false),
-    [profile, manage] = useState(false);
+  const [profile, manage] = useState(false);
+  // Browser Back can leave the collection while Manage profile is still open.
+  useEffect(() => {
+    if (!grid) manage(false);
+  }, [grid]);
   const [warning, warn] = useState(stored ? "" : failure);
   const [pending, announce] = useState<Pending>();
   const [ambiguous, ask] = useState<Game>();
@@ -530,10 +526,9 @@ export function useAchievements(
   const more = queue && queue.index + 1 < queue.items.length;
   return {
     pendingImport: processed.current === g ? undefined : source,
-    open: () => show(true),
+
     hasProfile: !!(c.names.chess || c.names.lichess),
     openProfile: () => {
-      show(true);
       manage(true);
     },
     setup:
@@ -543,9 +538,7 @@ export function useAchievements(
     warning,
     dialogs: (
       <>
-        {grid && (
-          <Grid c={c} close={() => show(false)} manage={() => manage(true)} />
-        )}
+        {grid && <Grid c={c} manage={() => manage(true)} />}
         {profile && (
           <Profile
             c={c}

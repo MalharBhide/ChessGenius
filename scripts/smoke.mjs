@@ -43,6 +43,17 @@ try {
   await click("Start review");
   await page.locator(".variations button").first().waitFor();
   await shot("review");
+  const marker = page
+    .locator(".graphMarker")
+    .filter({ has: page.locator(".Genius") })
+    .first();
+  await marker.click();
+  assert.match(await page.locator(".decision h2").innerText(), /Nxb5/);
+  await page.getByTitle("Achievements").click();
+  await page.getByText("Back to review").click();
+  assert.match(await page.locator(".decision h2").innerText(), /Nxb5/);
+  await page.getByRole("slider", { name: "Jump to position" }).fill("1");
+  assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
   await page.locator(".variations button").first().click();
   await page.getByText("Return to game").click();
   assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
@@ -178,12 +189,46 @@ try {
   );
   assert(await page.locator(".practiceChoice .wide").isDisabled());
   await page.getByTitle("Home", { exact: true }).click();
+  await click("Lichess");
+  await click("Find games");
+  await page.locator(".game .analyzed").waitFor();
+  await click("New search");
+  // A pasted provider PGN should mark just its own row without a profile.
+  await click("PGN");
+  await page
+    .locator("textarea")
+    .fill(
+      '[Link "https://www.chess.com/game/live/10"]\n[Result "1-0"]\n\n1. e4 e5 1-0',
+    );
+  await click("Analyze game");
+  await page.getByText("Start review").waitFor();
+  await page.getByTitle("Home", { exact: true }).click();
+  await click("Chess.com");
+  const boardTop = async () =>
+    page
+      .locator(".landing .board")
+      .evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
+  const beforeSearch = await boardTop();
+  await click("Find games");
+  await page.locator(".game").nth(1).locator(".analyzed").waitFor();
+  assert.equal(await page.locator(".game .analyzed").count(), 1);
+  assert.equal(await boardTop(), beforeSearch);
+  await click("New search");
+  await page.getByTitle("Settings").click();
+  assert(page.url().endsWith("/Settings/"));
+  const audio = page.getByRole("switch", { name: "Move sounds" });
+  assert.equal(await audio.getAttribute("aria-checked"), "true");
+  await page.getByLabel("Volume", { exact: true }).fill("35");
+  await audio.click();
   await page.getByTitle("Light mode").click();
-  await page.getByTitle("Board settings").click();
   await click("Ocean");
-  await page.getByTitle("Close").click();
   await page.reload();
-  await page.getByTitle("Dark mode").waitFor();
+  assert.equal(await audio.getAttribute("aria-checked"), "false");
+  assert.equal(
+    await page.getByLabel("Volume", { exact: true }).inputValue(),
+    "35",
+  );
+  await click("Back to home");
   assert.match(await square("a1").getAttribute("style"), /101, 146, 174/);
   assert.equal(
     await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
@@ -258,8 +303,23 @@ try {
   await page.locator(".board .arrow").waitFor({ state: "detached" });
   await move("g2", "g4");
   await page.locator(".retry .Deadly").waitFor();
+  await click("Continue playing");
+  await page.locator(".variations button").nth(2).waitFor();
+  await move("e5", "e4");
+  await page.locator(".path .badge").nth(1).waitFor();
+  await move("c2", "c4");
+  await page.locator(".path .badge").nth(2).waitFor();
+  await page.getByTitle("Undo move").click();
+  await page.getByTitle("Redo move").click();
+  await click("Return to exercise");
+  await page.locator(".retry .Deadly").waitFor();
+  await page.getByText("Mistake 1 of 2").waitFor();
   await click("Try again");
   await move("b1", "c3");
+  await page.locator(".retry .Smart").waitFor();
+  await move("e5", "e4");
+  await page.locator(".path .badge").nth(1).waitFor();
+  await page.keyboard.press("Escape");
   await page.locator(".retry .Smart").waitFor();
   await reveal("e4");
   assert.match(await square("b1").getAttribute("aria-label"), /white knight/);

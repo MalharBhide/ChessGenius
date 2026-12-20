@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRight,
   LoaderCircle,
+  GitBranch,
   Eye,
   EyeOff,
   RotateCcw,
@@ -19,6 +20,7 @@ export function PracticePanel({
   result,
   update,
   leave,
+  continueLine,
 }: {
   retry: Retry;
   turn: Turn;
@@ -26,6 +28,7 @@ export function PracticePanel({
   result?: { grade?: Grade; error?: string };
   update: (state: Retry) => void;
   leave: () => void;
+  continueLine?: () => void;
 }) {
   const { index, queue, move, drill } = retry;
   const correct = passesRetry(result?.grade);
@@ -69,6 +72,12 @@ export function PracticePanel({
             {correct ? "Correct" : "Incorrect"}
           </strong>
         </>
+      )}
+      {continueLine && (
+        <button className="secondary wide" onClick={continueLine}>
+          <GitBranch />
+          Continue playing
+        </button>
       )}
       {move && !checking && (drill || !correct) && (
         <button

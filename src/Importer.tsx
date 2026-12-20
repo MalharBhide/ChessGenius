@@ -1,6 +1,8 @@
+import { useAnalyzed } from "./analyzed.ts";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Search,
+  CircleCheck,
   UserRound,
   Link2,
   FileText,
@@ -73,6 +75,11 @@ export function Importer({
     (!speed || r.speed === speed) &&
     (!result || r.outcome === result);
   const filtered = rows.filter(matches);
+  const visible = filtered.slice(0, limit);
+  const analyzed = useAnalyzed(
+    provider,
+    listing ? visible.map((row) => row.id) : [],
+  );
   const link = (() => {
     try {
       return gameLink(text);
@@ -222,7 +229,7 @@ export function Importer({
             </select>
           ))}
         </div>
-        {filtered.slice(0, limit).map((r) => (
+        {visible.map((r) => (
           <button
             key={r.id}
             className="row game"
@@ -239,6 +246,11 @@ export function Importer({
                 {r.speed} · {new Date(r.time).toLocaleDateString()}
               </small>
             </span>
+            {analyzed(r.id) && (
+              <span className="analyzed" title="Analyzed on this device">
+                <CircleCheck /> Analyzed
+              </span>
+            )}
             <strong className={r.outcome}>{r.outcome}</strong>
             <ArrowUpRight />
           </button>

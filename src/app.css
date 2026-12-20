@@ -125,7 +125,6 @@ nav {
 header,
 .toolbar,
 .toolbar > div,
-.engine,
 .player,
 .controls,
 .sectionTitle,
@@ -174,20 +173,6 @@ footer,
 .navRight svg {
   width: 21px;
   height: 21px;
-}
-.engine {
-  gap: 9px;
-  font-size: 14px;
-  padding-right: 22px;
-  border-right: 1px solid var(--line);
-  margin-right: 10px;
-}
-.engine i {
-  height: 8px;
-  width: 8px;
-  background: #78dda6;
-  box-shadow: 0 0 0 4px #68d59414;
-  border-radius: 100%;
 }
 main {
   --board: min(52vw, calc(100vh - 272px), 668px);
@@ -851,7 +836,7 @@ progress {
   overflow: hidden;
   margin-top: 16px;
 }
-.graph svg,
+.graph > svg,
 .graph input {
   width: 100%;
   height: 100%;
@@ -863,6 +848,25 @@ progress {
 .graph input {
   opacity: 0;
   cursor: crosshair;
+}
+.graphMarker {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border-radius: 50%;
+}
+.graphMarker .badge {
+  width: 18px;
+  height: 18px;
+  box-shadow: 0 1px 3px #12141d77;
+  pointer-events: none;
+}
+.graphMarker:is(:focus-visible, :hover, [aria-current="true"]) .badge {
+  box-shadow:
+    0 0 0 1px white,
+    0 0 0 2px #171822;
 }
 .graph:focus-within {
   outline: 2px solid var(--brand);
@@ -1009,9 +1013,6 @@ dialog p {
   .logo {
     font-size: 22px;
   }
-  .engine {
-    display: none;
-  }
   .smallPrimary {
     margin: 0;
     padding: 0 8px;
@@ -1028,9 +1029,7 @@ dialog p {
   .taken {
     overflow: hidden;
   }
-  .graph {
-    height: 45px;
-  }
+
   footer {
     flex-wrap: wrap;
   }
@@ -1348,12 +1347,6 @@ body {
 [data-mode="light"] .bar {
   box-shadow: 0 0 0 1px #c7c5d1;
 }
-@media (max-width: 530px) {
-  .navInner:has(.engine + button[title$="mode"]) .logo span {
-    display: inline;
-    font-size: 19px;
-  }
-}
 .practiceChoice {
   padding: 12px 0 0;
 }
@@ -1516,5 +1509,142 @@ body {
   .moveList button,
   .path button {
     min-height: 44px;
+  }
+}
+
+.game > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.game .analyzed {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--brand);
+  font-size: 12px;
+  margin-left: auto;
+}
+.analyzed svg {
+  width: 15px;
+  height: 15px;
+}
+.game .analyzed + strong {
+  margin-left: 0;
+}
+
+.preferences {
+  max-width: 680px;
+  padding: 36px 16px;
+  margin: auto;
+}
+.preferences h1 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.preferences h1 svg {
+  width: 32px;
+  height: 32px;
+  color: var(--brand);
+}
+.preferences h2 {
+  font-size: 19px;
+}
+.preference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+}
+.preference .switch {
+  margin: 0;
+  width: 206px;
+}
+.preferences .panel > a {
+  font-size: 14px;
+  display: inline-block;
+  margin-top: 16px;
+}
+.preferences .themes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+.preferences .themes button {
+  padding: 0 8px;
+  min-height: 56px;
+}
+.soundControl span {
+  background: var(--faint);
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+  padding: 3px;
+}
+.soundControl span::after {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+}
+.soundControl[aria-checked="true"] span {
+  background: var(--accent);
+}
+.soundControl[aria-checked="true"] span::after {
+  margin-left: auto;
+}
+@media (max-width: 420px) {
+  .preferences .themes button {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .preferences .themes span {
+    width: 18px;
+    height: 18px;
+  }
+}
+.navRight button[aria-current="page"] {
+  color: var(--brand);
+  background: var(--deep);
+}
+.pageNav {
+  max-width: 1440px;
+  padding: 18px clamp(24px, 4.45vw, 64px) 0;
+  margin: auto;
+}
+.preference h2 label {
+  font: inherit;
+  margin: 0;
+  color: inherit;
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 206px;
+}
+.volume input {
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  min-width: 0;
+  accent-color: var(--brand);
+}
+.volume output {
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+  text-align: right;
+}
+@media (max-width: 780px) {
+  .navRight .settingsText {
+    display: none;
   }
 }
