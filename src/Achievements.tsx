@@ -40,11 +40,13 @@ function Modal({
   close,
   children,
   style = "",
+  dismissOutside = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   style?: string;
+  dismissOutside?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -57,6 +59,17 @@ function Modal({
       ref={ref}
       aria-label={title}
       className={"awards " + style}
+      onClick={(e) => {
+        if (!dismissOutside || e.target !== e.currentTarget) return;
+        const box = e.currentTarget.getBoundingClientRect();
+        if (
+          e.clientX < box.left ||
+          e.clientX >= box.right ||
+          e.clientY < box.top ||
+          e.clientY >= box.bottom
+        )
+          close();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         close();
@@ -164,6 +177,7 @@ function Grid({
       {detail && (
         <Modal
           title={detail.name}
+          dismissOutside
           close={() => select(undefined)}
           style="medalDetail"
         >
