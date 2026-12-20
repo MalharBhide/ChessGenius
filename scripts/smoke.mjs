@@ -96,6 +96,15 @@ try {
   await click("Back to analysis");
   await page.getByText("Return to game").click();
   assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
+  // Returning from either a variation or a retry restores the saved offset
+  // in an animation frame. Wait before scrolling or measuring the list.
+  async function waitForReviewRestore() {
+    await page.locator(".moveList").waitFor();
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => done(true))),
+    );
+  }
+  await waitForReviewRestore();
   const reviewScroll = () =>
     page.locator(".moveList").evaluate((el) => el.scrollTop);
   await page.locator(".moveList").evaluate((el) => {
@@ -106,10 +115,7 @@ try {
   await click("Report");
   await page.getByRole("button", { name: /Retry your mistakes/ }).click();
   await click("Return to review");
-  await page.locator(".moveList").waitFor();
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => done(true))),
-  );
+  await waitForReviewRestore();
   assert.equal(await reviewScroll(), savedOffset);
   assert.match(await page.locator(".decision h2").innerText(), /1\. e4/);
   await page.getByTitle("Share game").click();
