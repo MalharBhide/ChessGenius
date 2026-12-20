@@ -115,6 +115,52 @@ function Art({ medal, show }: { medal: Medal; show: boolean }) {
     />
   );
 }
+// Keyed by medal so each announcement starts fresh. Navigation and saving
+// never depend on animation events.
+function UnlockReveal({ medal }: { medal: Medal }) {
+  const [finished, finish] = useState(false);
+  const skip = useRef<HTMLButtonElement>(null);
+  function reveal() {
+    if (skip.current && document.activeElement === skip.current)
+      skip.current
+        .closest("dialog")
+        ?.querySelector<HTMLButtonElement>(".primary")
+        ?.focus({ preventScroll: true });
+    finish(true);
+  }
+  return (
+    <div className={finished ? "" : "revealing"}>
+      <div className="unlockArt" aria-hidden="true">
+        {!finished && (
+          <>
+            <div className="unlockLock">
+              <Art medal={medal} show={false} />
+            </div>
+            <div className="unlockBurst">
+              {[
+                36, 54, 72, 90, 108, 126, 144, 216, 234, 252, 270, 288, 306,
+                324,
+              ].map((angle) => (
+                <i key={angle} style={{ transform: `rotate(${angle}deg)` }} />
+              ))}
+            </div>
+          </>
+        )}
+        <Art medal={medal} show />
+      </div>
+      <div className="unlockCopy" onAnimationEnd={reveal}>
+        <h2>New Achievement: {medal.name}</h2>
+        <p>{medal.description}</p>
+      </div>
+      {!finished && (
+        <button ref={skip} className="unlockSkip link" onClick={reveal}>
+          Skip animation
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Goal({ medal, c }: { medal: Medal; c: Collection }) {
   if (c.earned[medal.id]) return null;
   if (medal.id === "cg-04")
@@ -545,7 +591,7 @@ export function useAchievements(
         {queue && medal && (
           <Modal
             title="New achievement"
-            style="medalDetail"
+            style="medalDetail unlockDialog"
             close={() => announce(undefined)}
           >
             <div aria-live="polite" aria-atomic="true">
@@ -554,9 +600,7 @@ export function useAchievements(
                   {queue.index + 1} of {queue.items.length}
                 </small>
               )}
-              <Art medal={medal} show />
-              <h2>New Achievement: {medal.name}</h2>
-              <p>{medal.description}</p>
+              <UnlockReveal key={medal.id} medal={medal} />
             </div>
             <button
               className="primary wide"

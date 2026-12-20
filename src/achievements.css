@@ -231,3 +231,174 @@ body:has(.awards[open]) {
     padding: 0 4px;
   }
 }
+
+/* Keep the earned artwork and text visible by default, including reduced motion. */
+.unlockArt {
+  position: relative;
+  isolation: isolate;
+  width: fit-content;
+  margin: 0 auto 18px;
+  pointer-events: none;
+}
+.unlockArt img {
+  margin: 0;
+}
+.unlockLock,
+.unlockBurst,
+.unlockSkip {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .unlockDialog[open],
+  .unlockDialog[open]::backdrop {
+    animation: unlockFade 200ms ease-out;
+  }
+  .awards.unlockDialog {
+    padding-top: 46px;
+  }
+  .unlockDialog .unlockSkip {
+    display: inline-flex;
+    position: absolute;
+    top: 9px;
+    left: 14px;
+    font-size: 13px;
+  }
+  .unlockLock,
+  .unlockBurst {
+    display: block;
+    position: absolute;
+    inset: 0;
+  }
+  .unlockLock {
+    animation: unlockTurn 480ms 200ms both;
+  }
+  .revealing .unlockArt > img {
+    animation: unlockLand 500ms 680ms backwards;
+  }
+  .revealing .unlockArt::before {
+    content: "";
+    position: absolute;
+    inset: -21%;
+    z-index: -1;
+    background: radial-gradient(
+      circle,
+      #ffca50 15%,
+      #ffbc3580 44%,
+      transparent 70%
+    );
+    animation: unlockGlow 700ms 760ms both;
+  }
+  .unlockBurst {
+    transform: scaleY(0.87);
+    z-index: 1;
+  }
+  .unlockBurst i {
+    position: absolute;
+    inset: 0;
+  }
+  .unlockBurst i::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 5px;
+    height: 11px;
+    border-radius: 2px;
+    background: #b699ff;
+    animation: unlockSpark 480ms 1s both;
+  }
+  .unlockBurst i:nth-child(3n)::after {
+    background: #36dcb8;
+  }
+  .unlockBurst i:nth-child(4n + 2)::after {
+    background: #ff876c;
+  }
+  .unlockBurst i:nth-child(4n)::after {
+    width: 20px;
+    height: 20px;
+    background: #ffca50;
+    clip-path: polygon(
+      50% 0,
+      63% 37%,
+      100% 50%,
+      63% 63%,
+      50% 100%,
+      37% 63%,
+      0 50%,
+      37% 37%
+    );
+  }
+  .unlockBurst i:nth-child(odd)::after {
+    animation-duration: 390ms;
+    animation-delay: 1.06s;
+  }
+  .revealing .unlockCopy {
+    animation: unlockFade 300ms 1.2s backwards;
+  }
+}
+@keyframes unlockFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes unlockTurn {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  50%,
+  62.5% {
+    opacity: 1;
+    transform: perspective(500px) rotateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(500px) rotateY(90deg);
+  }
+}
+@keyframes unlockLand {
+  0% {
+    transform: perspective(500px) rotateY(-90deg);
+  }
+  36% {
+    transform: scale(1.1);
+  }
+  68% {
+    transform: scale(0.96);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes unlockGlow {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes unlockSpark {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-50px) scale(0.4);
+  }
+  35% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(-92px) rotate(90deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-115px) rotate(150deg)
+      scale(0.5);
+  }
+}
