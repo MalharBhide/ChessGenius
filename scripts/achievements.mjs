@@ -74,6 +74,10 @@ try {
   await page.reload();
   await click("Set up achievements");
   await page.getByLabel("Lichess username", { exact: true }).fill("winner");
+  // Pause only the first reveal so the skip test does not race a slow CI runner.
+  const pause = await page.addStyleTag({
+    content: ".revealing * { animation-play-state: paused !important }",
+  });
   await click("Save profile");
   const modal = page.getByRole("dialog", {
     name: "New achievement",
@@ -85,9 +89,29 @@ try {
   for (const id of ["21", "22", "28", "47", "48", "49"])
     assert(first.earned["cg-" + id], id);
   assert(!JSON.stringify(first).includes("Qh4"));
+  const artwork = modal.locator(".unlockArt > img");
+  const original = await artwork.getAttribute("src");
+  const skip = button("Skip animation");
+  await skip.click();
+  assert.equal(await artwork.getAttribute("src"), original);
+  assert.equal(await modal.locator(".unlockLock").count(), 0);
+  await pause.evaluate((el) => el.remove());
   await shot("win");
   await click("Next achievement");
   assert.match(await modal.innerText(), /2 of /);
+  assert.notEqual(await artwork.getAttribute("src"), original);
+  await skip.waitFor();
+  await skip.waitFor({ state: "hidden" });
+  assert.equal(await modal.locator(".unlockLock").count(), 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await click("Next achievement");
+  assert.equal(await skip.isVisible(), false);
+  assert.equal(
+    await modal.evaluate((el) => el.getAnimations({ subtree: true }).length),
+    0,
+  );
+  assert.deepEqual(await data(), first);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await click("Close New achievement");
   await click("Achievements");
   assert.equal(
@@ -99,6 +123,7 @@ try {
     .evaluateAll((list) => Promise.all(list.map((x) => x.decode())));
   await shot("earned");
   await page.getByText("Royal Execution", { exact: true }).click();
+  assert.equal(await page.locator(".unlockArt").count(), 0);
   await page
     .locator(".medalDetail strong")
     .filter({ hasText: "Earned" })
