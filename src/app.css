@@ -1101,7 +1101,6 @@ body {
   text-wrap: balance;
 }
 .landing {
-  align-items: center;
   --board: min(46vw, 60vh, 605px);
 }
 .landing .stage {
