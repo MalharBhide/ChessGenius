@@ -34,9 +34,10 @@ test("clustered markers stay within a narrow graph and have distinct targets", (
   const { markers, height } = graphMarkers(data, data.length, selected, 220);
   assert.equal(markers.length, data.length);
   for (const m of markers) {
-    assert(
-      m.x >= 10 && m.x <= 210 && m.lane >= 0 && (m.lane + 1) * 20 <= height,
-    );
+    assert(m.x > 0 && m.x <= 220 && m.lane >= 0 && (m.lane + 1) * 20 <= height);
+    assert.equal(m.x, (m.ply * 220) / data.length);
+    assert.equal(m.y, (height * graphHeight(data[m.ply - 1])) / 100);
+    assert(Math.abs(m.y - m.iconY) >= 15);
     for (const prev of markers.slice(0, m.ply - 1))
       assert(m.lane !== prev.lane || m.x - prev.x >= 20);
   }

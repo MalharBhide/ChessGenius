@@ -32,7 +32,15 @@ export function usePages(pause: () => void) {
   function go(next?: Page) {
     if (next === page) return;
     const url = next ? new URL(next + "/", root) : root;
-    history.pushState(null, "", url);
+    // Return through only the entries we created, so browser Back won't
+    // reopen the page we just closed. Direct arrivals have no app history.
+    const depth = history.state?.cgPageDepth ?? 0;
+    if (!next && depth > 0) {
+      history.go(-depth);
+      return;
+    }
+    if (!next || (page && !depth)) history.replaceState(null, "", url);
+    else history.pushState({ cgPageDepth: depth + 1 }, "", url);
     visit(next);
   }
   useLayoutEffect(() => {

@@ -263,3 +263,19 @@ test("one game via link, archive and PGN counts once, without retaining moves or
     assert.throws(() => parseBackup(JSON.stringify({ ...p, ...bad })));
   }
 });
+
+test("distinct known games count even with identical play, names and no clock metadata", async () => {
+  const g = game(
+    '[Site "Chess.com"]\n[Date "2026.12.10"]\n[White "Joe"]\n[Black "Bob"]\n\n1. e4 e5 1-0',
+  );
+  const a = await identity(g, "100"),
+    b = await identity(g, "101");
+  const c = blank({ chess: "joe", lichess: "" });
+  const first = credit(c, g, report(g), "w", a)!.collection;
+  assert(seen(first, a));
+  assert(!seen(first, b));
+  assert(seen(first, await identity(g, "")));
+  const second = credit(first, g, report(g), "w", b)!.collection;
+  assert.equal(second.games.length, 2);
+  assert.equal(second.totals.accurate, 2);
+});

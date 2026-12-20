@@ -2,7 +2,7 @@ import { usePages } from "./pages.ts";
 import { SettingsPage } from "./Settings.tsx";
 import { useRecordAnalysis } from "./analyzed.ts";
 import { useNavigation } from "./useNavigation.ts";
-import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { Chess, DEFAULT_POSITION, type Move } from "chess.js";
 import {
@@ -128,7 +128,7 @@ function shared(): Session | null | undefined {
   }
   return undefined;
 }
-const initial = shared();
+
 type Mode = "home" | "import" | "summary" | "review";
 let ctx: AudioContext | undefined;
 function sound(volume: number, genius = false) {
@@ -150,7 +150,7 @@ function sound(volume: number, genius = false) {
     });
   } catch {}
 }
-function App() {
+function App({ initial }: { initial: Session | null | undefined }) {
   const [g, setGame] = useState<Game>(initial?.game || start),
     { r, resetReport, restart, cancel } = useReview(g);
   const [mode, setMode] = useState<Mode>(
@@ -192,8 +192,20 @@ function App() {
   useLayoutEffect(() => {
     if (page) modal.current?.close();
   }, [page]);
-  const previousMode = useRef<Mode>("review");
   const panel = useRef<HTMLElement>(null);
+  const previousMode = useRef<Mode>("review");
+  const importScroll = useRef<
+    { top: number; list: number; window: number } | undefined
+  >(undefined);
+  useLayoutEffect(() => {
+    if (mode === "import" || !importScroll.current) return;
+    const saved = importScroll.current;
+    importScroll.current = undefined;
+    const list = panel.current?.querySelector(".moveList");
+    if (list) list.scrollTop = saved.list;
+    if (panel.current) panel.current.scrollTop = saved.top;
+    window.scrollTo(0, saved.window);
+  }, [mode]);
   const bookmark = useRef<Bookmark | undefined>(
     initial?.variation
       ? {
@@ -305,10 +317,16 @@ function App() {
       variation,
     );
 
+  // For unfinished PGNs, evaluate the selected recorded move at its own
+  // starting position, without creating a duplicate variation.
+  const activeLine = useMemo(() => {
+    if (variation || !g.analysis || !ply) return variation;
+    return { base: ply - 1, path: [g.turns[ply - 1].move], cursor: 1 };
+  }, [variation, g, ply]);
   const analysis = useAnalysis(
     g,
     book,
-    variation,
+    activeLine,
     free,
     fen,
     prefix,
@@ -318,7 +336,7 @@ function App() {
   );
   const live = analysis.lines,
     problem = free ? analysis.error : "";
-  const latest = branch.at(-1);
+  const latest = activeLine && activeLine.path[activeLine.cursor - 1];
   function lineGrade(move: Move) {
     return move === retry?.move
       ? attemptResult?.grade
@@ -431,13 +449,13 @@ function App() {
     },
   );
   function loadGame(game: Game, black = false, home = false) {
+    importScroll.current = undefined;
     setSource(undefined);
     bookmark.current = undefined;
     restoring.current = false;
     markStarted(false);
     chooseSide("both");
     selectCategories(categories);
-    history.replaceState(null, "", location.pathname + location.search);
     reset();
     setDeleted(undefined);
     setPaths([]);
@@ -469,7 +487,7 @@ function App() {
     remember();
     const next = { base: origin, path, cursor: path.length };
     branchTo(next);
-    if (!retry) setPaths((old) => addLine(old, next));
+    if (!retry || importing) setPaths((old) => addLine(old, next));
     run(false);
     focus("");
     setMode("review");
@@ -500,7 +518,7 @@ function App() {
     ? passed && !answer
       ? attemptResult?.grade
       : undefined
-    : variation
+    : activeLine
       ? liveGrade
       : current?.grade;
   const [deleted, setDeleted] = useState<Variation>();
@@ -572,7 +590,14 @@ function App() {
               <button
                 className="smallPrimary"
                 onClick={() => {
-                  reset();
+                  run(false);
+                  focus("");
+                  importScroll.current = {
+                    top: panel.current?.scrollTop || 0,
+                    list:
+                      panel.current?.querySelector(".moveList")?.scrollTop || 0,
+                    window: window.scrollY,
+                  };
                   previousMode.current = mode;
                   setMode("import");
                 }}
@@ -982,29 +1007,29 @@ function App() {
                               {repeated ? "repetition" : "the 50-move rule"}
                             </small>
                           )}
+                          {latest && (
+                            <header
+                              className="decision liveGrade"
+                              aria-live="polite"
+                            >
+                              <b>{latest.san}</b>
+                              {liveGrade ? (
+                                <strong>
+                                  <Badge grade={liveGrade} />
+                                  {liveGrade}
+                                </strong>
+                              ) : (
+                                !problem && (
+                                  <small>
+                                    <LoaderCircle className="spin" />
+                                    Evaluating…
+                                  </small>
+                                )
+                              )}
+                            </header>
+                          )}
                           {variation && (
                             <>
-                              {latest && (
-                                <header
-                                  className="decision liveGrade"
-                                  aria-live="polite"
-                                >
-                                  <b>{latest.san}</b>
-                                  {liveGrade ? (
-                                    <strong>
-                                      <Badge grade={liveGrade} />
-                                      {liveGrade}
-                                    </strong>
-                                  ) : (
-                                    !problem && (
-                                      <small>
-                                        <LoaderCircle className="spin" />
-                                        Evaluating…
-                                      </small>
-                                    )
-                                  )}
-                                </header>
-                              )}
                               <div className="path">
                                 <button
                                   onClick={() =>
@@ -1071,13 +1096,21 @@ function App() {
                           {!g.analysis && !variation && (
                             <Graph {...{ g, r, ply, jump }} />
                           )}
-                          {(!free || !gameOver) && !problem && (
-                            <Alternatives
-                              fen={position}
-                              lines={lines}
-                              tryMove={tryLine}
-                              hover={focus}
-                            />
+                          {!free && r.error && !lines.length ? (
+                            <small>
+                              Top moves unavailable. Retry analysis to finish
+                              this position.
+                            </small>
+                          ) : (
+                            (!free || !gameOver) &&
+                            !problem && (
+                              <Alternatives
+                                fen={position}
+                                lines={lines}
+                                tryMove={tryLine}
+                                hover={focus}
+                              />
+                            )
                           )}
                           {!retry && !g.fenOnly && (
                             <>
@@ -1096,6 +1129,7 @@ function App() {
                               )}
                               <MoveList
                                 {...{ g, r, ply, jump, tree }}
+                                live={g.analysis ? analysis.cache : undefined}
                                 keys={keys && !variation}
                               />
                             </>
@@ -1185,4 +1219,13 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+let sessionKey = 0;
+root.render(<App initial={shared()} key={sessionKey} />);
+// Navigating to a share link in the same document fires only hashchange.
+// Start a fresh session just as a new tab would, terminating the old workers.
+window.addEventListener("hashchange", () => {
+  if (!location.hash) return;
+  const next = shared();
+  if (next) root.render(<App initial={next} key={++sessionKey} />);
+});

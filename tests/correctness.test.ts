@@ -202,3 +202,80 @@ test("castling and en passant keep legal histories", () => {
     assert.deepEqual(copy.game.frames, g.frames);
   }
 });
+
+test("a checkmated side cannot win or draw, but resignation and unfinished PGNs are allowed", () => {
+  for (const result of ["1-0", "1/2-1/2"]) {
+    assert.throws(
+      () => parse('[Result "' + result + '"]\n\n1. f3 e5 2. g4 Qh4# ' + result),
+      /checkmate.*Black/,
+    );
+  }
+  assert.throws(
+    () => parse("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 0-1"),
+    /checkmate.*White/,
+  );
+  assert.throws(
+    () => parse('[Result "1-0"]\n\n1. f3 e5 2. g4 Qh4# 0-1'),
+    /checkmate.*Black/,
+  );
+  assert.equal(parse("1. f3 e5 2. g4 Qh4# 0-1").headers.Result, "0-1");
+  assert.equal(parse("1. f3 e5 2. g4 Qh4# *").analysis, true);
+  assert.doesNotThrow(() => parse("1. e4 e5 1-0"));
+});
+
+test("automatic draws stop imported games while claimable positions stay playable", () => {
+  const cycle = "Nf3 Nf6 Ng1 Ng8 ";
+  assert.doesNotThrow(() => parse(cycle.repeat(2) + "e4 *"));
+  assert.doesNotThrow(() => parse(cycle.repeat(4) + "1/2-1/2"));
+  assert.throws(
+    () => parse(cycle.repeat(4) + "e4 *"),
+    /continues after an automatic draw/,
+  );
+  assert.throws(() => parse(cycle.repeat(4) + "1-0"), /automatic draw/);
+  const fen = '[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/8/R3K3 w - - 149 1"]\n\n';
+  assert.throws(() => parse(fen + "1. Ra2 Kd7 *"), /automatic draw/);
+  assert.doesNotThrow(() => parse(fen + "1. Ra2 1/2-1/2"));
+  assert.doesNotThrow(() =>
+    parse(
+      '[SetUp "1"]\n[FEN "6rk/6pp/7N/8/8/8/8/3K4 w - - 149 1"]\n\n1. Nf7# 1-0',
+    ),
+  );
+});
+
+test("validate original en passant setup even if replay would reconstruct a missing pawn", () => {
+  for (const rank of ["4P3", "3NP3", "3PP3", "3rP3"]) {
+    const fen = "4k3/8/8/" + rank + "/8/8/8/4K3 w - d6 0 1";
+    assert.throws(() => parse(fen, undefined, true), /en passant/);
+    assert.throws(
+      () => parse('[SetUp "1"]\n[FEN "' + fen + '"]\n\n1. exd6 *'),
+      /en passant/,
+    );
+  }
+  assert.throws(
+    () => parse("4k3/8/8/8/4p3/8/8/4K3 b - d3 0 1", undefined, true),
+    /en passant/,
+  );
+  assert.doesNotThrow(() =>
+    parse("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1", undefined, true),
+  );
+  assert.doesNotThrow(() =>
+    parse("4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1", undefined, true),
+  );
+});
+
+test("provider links in PGNs supply missing platform and time-control context", () => {
+  for (const tag of ["Site", "Link"]) {
+    const g = parse(
+      "[" +
+        tag +
+        ' "https://lichess.org/12345678"]\n[TimeControl "480+0"]\n\n1. d4 1-0',
+    );
+    assert.equal(g.headers.GamePlatform, "Lichess");
+    assert.equal(g.headers.GameSpeed, "Rapid");
+  }
+  assert.equal(
+    parse('[Link "https://example.org/game"]\n\n1. e4 1-0').headers
+      .GamePlatform,
+    "",
+  );
+});
