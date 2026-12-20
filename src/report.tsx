@@ -1,7 +1,8 @@
 import { categories, mistakes, type PracticeSide } from "./practice.ts";
 import { Branches, type BranchProps } from "./Branches.tsx";
 import { ratingPool } from "./rating.ts";
-import { useLayoutEffect, useRef } from "react";
+import { graphHeight, graphMarkers } from "./graph.ts";
+import { useLayoutEffect, useRef, useState } from "react";
 import { type Color } from "chess.js";
 import { ArrowRight, RotateCcw, Trophy } from "lucide-react";
 import { Badge } from "./Badge.tsx";
@@ -307,6 +308,13 @@ export function MoveList({
     </div>
   );
 }
+const markedGrades = new Set<Grade>([
+  "Genius",
+  "Spectacular",
+  "Foolish",
+  "Idiotic",
+  "Deadly",
+]);
 export function Graph({
   g,
   r,
@@ -319,19 +327,27 @@ export function Graph({
   jump: (n: number) => void;
 }) {
   const n = g.turns.length;
+  const container = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const node = container.current;
+    if (!node) return;
+    const measure = () => setWidth(node.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [n]);
+  const { markers, height } = graphMarkers(r.findings, n, markedGrades, width);
   const points = ["0,50"];
   for (let i = 0; i < n; i++) {
     const f = r.findings[i];
     if (!f) break;
-    points.push(
-      ((i + 1) * 100) / n +
-        "," +
-        (50 - 46 * Math.tanh((f.actual.cp * (f.side === "w" ? 1 : -1)) / 350)),
-    );
+    points.push(((i + 1) * 100) / n + "," + graphHeight(f));
   }
   if (!n) return null;
   return (
-    <div className="graph">
+    <div className="graph" ref={container} style={{ height }}>
       <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
         <polygon
           points={
@@ -366,6 +382,24 @@ export function Graph({
         value={ply}
         onChange={(e) => jump(+e.target.value)}
       />
+      {markers.map(({ ply: target, grade, x, lane }) => {
+        const { no, move } = g.turns[target - 1];
+        const label =
+          no + (move.color === "w" ? ". " : "… ") + move.san + " · " + grade;
+        return (
+          <button
+            key={target}
+            className="graphMarker"
+            style={{ left: x - 10, top: lane * 20 }}
+            aria-label={label}
+            title={label}
+            aria-current={ply === target}
+            onClick={() => jump(target)}
+          >
+            <Badge grade={grade} />
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -65,6 +65,8 @@ async function digest(input: string) {
     v.toString(16).padStart(2, "0"),
   ).join("");
 }
+export const providerHash = (provider: string, id: string) =>
+  digest(provider + "/" + id);
 export async function identity(g: Game, id: string): Promise<Identity> {
   const h = g.headers,
     remote = providerLink(g);
@@ -82,7 +84,7 @@ export async function identity(g: Game, id: string): Promise<Identity> {
   return Promise.all([
     digest(moves),
     time ? digest(moves + "@" + time) : "",
-    provider && gameId ? digest(provider + "/" + gameId) : "",
+    provider && gameId ? providerHash(provider, gameId) : "",
   ]);
 }
 export function seen(c: Collection, [moves, time, id]: Identity) {

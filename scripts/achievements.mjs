@@ -39,6 +39,9 @@ async function analyze(raw) {
 try {
   await page.goto(url);
   await click("Achievements");
+  assert(page.url().endsWith("/Achievements/"));
+  await page.reload();
+  await page.locator(".albumGrid").waitFor();
   const cards = page.locator(".medal");
   assert.equal(await cards.count(), 48);
   for (const [width, columns] of [
@@ -67,7 +70,7 @@ try {
   await page.getByText("Play a Genius move.", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   assert(await cards.first().evaluate((x) => x === document.activeElement));
-  await click("Close Achievements");
+  await click("Back to home");
   await page.setViewportSize({ width: 1280, height: 820 });
   await analyze(pgn);
   assert.equal(await data(), null);
@@ -153,7 +156,7 @@ try {
   assert.equal((await data()).games.length, 0);
   await click("Replace collection");
   assert.deepEqual(await data(), first);
-  await click("Close Achievements");
+  await click("Back to report");
   await page.reload();
   await button("Start review").waitFor({ timeout: 35000 });
   await click("New game");
@@ -204,7 +207,7 @@ try {
   await click("Manage profile");
   await page.getByLabel("Lichess username", { exact: true }).fill("WINNER");
   await click("Save profile");
-  await click("Close Achievements");
+  await click("Back to import");
   await page.route("https://lichess.org/game/export/**", (route) =>
     route.fulfill({
       contentType: "application/x-chess-pgn",
