@@ -1,10 +1,35 @@
-# ChessGenius
+# ChessGenius | Free chess game review for Chess.com and Lichess
 
-[Open ChessGenius](https://malharbhide.github.io/ChessGenius/) · [Scoring and credits](THIRD_PARTY.md)
+[Analyze a chess game with Stockfish 19](https://malharbhide.github.io/ChessGenius/) · [Scoring and credits](THIRD_PARTY.md)
 
-Review finished standard chess games with Stockfish 19 Lite on your own device. There's no account, analysis quota, backend or tracking script. ChessGenius is an independent prototype, unaffiliated with Chess.com and Lichess.
+ChessGenius runs Stockfish 19 Lite in your browser. Review unlimited standard chess games, compare the top three moves and retry mistakes without creating an account. ChessGenius is independent of Chess.com and Lichess. It has no analysis backend or tracking script.
 
-## Use it
+## How to review a Chess.com or Lichess game for free
+
+Open the [game analyzer](https://malharbhide.github.io/ChessGenius/) and choose the input that matches what you have.
+
+| Input | How to start |
+| --- | --- |
+| Chess.com username | Select **Player** and **Chess.com**, enter your username and click **Find games**. Pick a finished game. |
+| Lichess game link | Select **Game link**, paste the URL of a completed game and click **Analyze game**. |
+| Chess.com game link | Paste the URL under **Game link**. If prompted, enter a player's username and the month the game ended. |
+| PGN file or text | Select **PGN** and upload or paste one game. Use this option if a provider limits access. |
+| FEN position | Select **FEN** and paste the position to explore moves for either side. |
+
+## How to practice mistakes from your own games
+
+In the report, select **Retry your mistakes** and choose White, Black or both. Try a move before revealing the best answer. A grade of Smart or better counts as correct. Keep playing the position to see how the opponent could respond, then return to the exercise.
+
+Want to try a position first? [Explore a pawn ending with White to move](https://malharbhide.github.io/ChessGenius/#fen=8%2F8%2F8%2F4k3%2F8%2F8%2F2P5%2F2K5%20w%20-%20-%200%201). Can you find the only winning move?
+
+<details>
+<summary>Show the winning move</summary>
+
+Play **1. Kb2!**. Both immediate pawn pushes allow Black to draw. Try each continuation on the analysis board and compare the evaluations.
+
+</details>
+
+## Review controls and analysis details
 
 1. Choose a platform and enter your username. Results show ten games at a time. Filter by time control, result or color. Filters search up to two additional batches when there are fewer than ten matches. Use Load more for older games. You can also paste a game link, load one PGN or set up a FEN. PGNs with an unfinished result (`*`) open in analysis with move history. Selecting a recorded move shows its live grade. Imports reject impossible en passant targets, results that contradict checkmate or an automatic draw, and moves after an automatic draw.
 2. Open the report to compare overall and phase accuracy. Select a count to jump to its first example, or start at move one. If computation exceeds 29.5 seconds, a provisional report becomes available while the remaining searches continue. Exact times depend on hardware and browser scheduling. Cancel analysis stops game evaluation and preserves partial results until you retry. A silent engine times out after 90 seconds without a message.
