@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import { drawingMoves } from "./engine/endgames.ts";
 import { type Game, type Turn } from "./game.ts";
 
 export type Line = {
@@ -150,6 +151,16 @@ export type Comparison = {
   prior?: Line[];
   nodes?: number;
 };
+function drawnLine(line: Line): Line {
+  return { ...line, mate: undefined, cp: 0, expected: 0.5 };
+}
+
+function correctDraws(lines: Line[], draws?: Set<string>) {
+  return draws?.size
+    ? lines.map((l) => (draws.has(l.pv[0]) ? drawnLine(l) : l))
+    : lines;
+}
+
 export async function compare(
   e: Engine,
   start: string,
@@ -160,13 +171,18 @@ export async function compare(
   const cmd = position(start, t.prefix);
   // Each worker sees a different move order. Reset search history per root so
   // scheduling cannot change the grade. Keep the restricted search warm.
-  const lines = await e.search(cmd, Math.min(t.legal, 3), nodes, "", true);
+  const roots = await e.search(cmd, Math.min(t.legal, 3), nodes, "", true);
   const played = t.move.lan;
-  let actual = lines.find((l) => l.pv[0] === played);
+  let actual = roots.find((l) => l.pv[0] === played);
   if (!actual)
     actual = (await e.search(cmd, 1, Math.ceil(nodes * 0.6), played))[0];
   if (actual.pv[0] !== played) throw Error("Could not identify played move");
-  if (t.draw) actual = { ...actual, mate: undefined, cp: 0, expected: 0.5 };
+  const draws = drawingMoves(t.move.before, [
+    ...roots.map((l) => l.pv[0]),
+    played,
+  ]);
+  const lines = correctDraws(roots, draws);
+  if (t.draw || draws?.has(played)) actual = drawnLine(actual);
   return {
     lines,
     actual,
@@ -206,9 +222,16 @@ export async function explore(
     Number(fen.split(" ")[4]) >= 150
   )
     return [];
-  return e.search(
+  const lines = await e.search(
     position(start, prefix),
     Math.min(g.moves().length, 3),
     55000,
+  );
+  return correctDraws(
+    lines,
+    drawingMoves(
+      fen,
+      lines.map((l) => l.pv[0]),
+    ),
   );
 }
