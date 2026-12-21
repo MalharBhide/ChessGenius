@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-export const pages = ["Achievements", "Settings"] as const;
-type Page = (typeof pages)[number];
+import { metadata, type Page, pages } from "./seo.ts";
+export { pages };
 function current() {
   const slug = location.pathname
     .replace(/\/(index\.html)?$/, "")
@@ -45,9 +45,20 @@ export function usePages(pause: () => void) {
   }
   useLayoutEffect(() => {
     history.scrollRestoration = "manual";
-    document.title = page
-      ? page + " | ChessGenius"
-      : "ChessGenius | Free chess analysis";
+    const { title, url, description } = metadata(page);
+    document.title = title;
+    document
+      .querySelector<HTMLLinkElement>('link[rel="canonical"]')
+      ?.setAttribute("href", url);
+    for (const [selector, value] of [
+      ['name="description"', description],
+      ['property="og:title"', title],
+      ['property="og:description"', description],
+      ['property="og:url"', url],
+    ])
+      document
+        .querySelector("meta[" + selector + "]")
+        ?.setAttribute("content", value);
     window.scrollTo(0, page ? 0 : scroll.current);
     function pop() {
       visit(current());
