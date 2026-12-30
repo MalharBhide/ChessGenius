@@ -1179,6 +1179,9 @@ function App({ initial }: { initial: Session | null | undefined }) {
         )}
       </div>
       <footer>
+        {mode === "home" && !page && (
+          <a href={`./${guides[3].slug}/`}>{guides[3].link}</a>
+        )}
         <span>Independent of Chess.com and Lichess.</span>
         <a href="https://github.com/MalharBhide/ChessGenius">
           Source & licenses
