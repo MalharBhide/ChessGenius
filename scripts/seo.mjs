@@ -7,7 +7,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME || "/usr/bin/chromium",
 });
 const root = process.env.PREVIEW || "http://localhost:4173/";
-const paths = ["", "Achievements/", ...guides.map((g) => g.slug + "/")];
+const paths = ["", ...guides.map((g) => g.slug + "/")];
 const errors = [];
 async function checkPage(page, path) {
   const response = await page.goto(root + path);
@@ -50,15 +50,17 @@ try {
   for (const path of paths) {
     await checkPage(initial, path);
     titles.add(await initial.title());
-    if (path !== "Achievements/") {
-      const links = await initial
-        .locator("a")
-        .evaluateAll((nodes) => nodes.map((a) => a.href));
-      for (const g of guides)
-        if (path !== g.slug + "/")
-          assert(links.includes(root + g.slug + "/"), path);
-      if (path) assert(links.includes(root));
+    if (path === "chess-achievements/") {
+      assert.equal(await initial.locator("article dt").count(), 48);
+      assert.equal(await initial.locator("article dd").count(), 48);
     }
+    const links = await initial
+      .locator("a")
+      .evaluateAll((nodes) => nodes.map((a) => a.href));
+    for (const g of guides)
+      if (path !== g.slug + "/")
+        assert(links.includes(root + g.slug + "/"), path);
+    if (path) assert(links.includes(root));
   }
   assert.equal(titles.size, paths.length);
   const page = await browser.newPage({ viewport: { width: 390, height: 820 } });

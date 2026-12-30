@@ -26,6 +26,13 @@ export const guides = [
     description:
       "Open Paul Morphy’s Opera Game as a PGN or jump straight to the mate in two with a FEN. Try both examples on a free Stockfish analysis board.",
   },
+  {
+    slug: "chess-achievements",
+    link: "How to unlock all 48 achievements",
+    title: "How to Unlock All 48 Chess Achievements",
+    description:
+      "Find the exact move, accuracy and checkmate goals for every ChessGenius achievement. Learn which games count and how to back up your progress.",
+  },
 ] as const;
 
 export function metadata(page?: Page) {
