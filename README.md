@@ -4,6 +4,8 @@
 
 ChessGenius runs Stockfish 19 Lite in your browser. Review unlimited standard chess games, compare the top three moves and retry mistakes without creating an account. ChessGenius is independent of Chess.com and Lichess. It has no analysis backend or tracking script.
 
+[Import a Chess.com or Lichess game](https://malharbhide.github.io/ChessGenius/analyze-chess-games/) · [How accuracy is calculated](https://malharbhide.github.io/ChessGenius/chess-accuracy/) · [PGN vs FEN with a playable example](https://malharbhide.github.io/ChessGenius/pgn-vs-fen/)
+
 ## How to review a Chess.com or Lichess game for free
 
 Open the [game analyzer](https://malharbhide.github.io/ChessGenius/) and choose the input that matches what you have.

@@ -2,4 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://malharbhide.github.io/ChessGenius/</loc></url>
   <url><loc>https://malharbhide.github.io/ChessGenius/Achievements/</loc></url>
+  <url><loc>https://malharbhide.github.io/ChessGenius/analyze-chess-games/</loc></url>
+  <url><loc>https://malharbhide.github.io/ChessGenius/chess-accuracy/</loc></url>
+  <url><loc>https://malharbhide.github.io/ChessGenius/pgn-vs-fen/</loc></url>
 </urlset>

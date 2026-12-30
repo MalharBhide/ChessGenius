@@ -1,3 +1,4 @@
+import { guides, intro } from "./seo.ts";
 import { usePages } from "./pages.ts";
 import { SettingsPage } from "./Settings.tsx";
 import { useRecordAnalysis } from "./analyzed.ts";
@@ -675,12 +676,9 @@ function App({ initial }: { initial: Session | null | undefined }) {
         {mode === "home" && (
           <div className="intro">
             <h1>
-              Find your <em>best moves.</em>
+              Free chess <em>game analyzer</em>
             </h1>
-            <p>
-              Review Chess.com and Lichess games with Stockfish 19. Compare
-              three lines and replay the moments that changed the game.
-            </p>
+            <p>{intro}</p>
             {!awards.hasProfile && (
               <button
                 className="link"
@@ -1151,6 +1149,9 @@ function App({ initial }: { initial: Session | null | undefined }) {
                 Jump to a swing on the graph and compare accuracy across the
                 opening, middlegame and endgame.
               </p>
+              <a href={`./${guides[0].slug}/`}>
+                {guides[0].link} <span aria-hidden="true">→</span>
+              </a>
             </article>
             <article>
               <Badge grade="Genius" />
@@ -1159,6 +1160,9 @@ function App({ initial }: { initial: Session | null | undefined }) {
                 Genius marks a sound sacrifice. Spectacular highlights a
                 critical move that saves or wins the position.
               </p>
+              <a href={`./${guides[1].slug}/`}>
+                {guides[1].link} <span aria-hidden="true">→</span>
+              </a>
             </article>
             <article>
               <RotateCcw />
@@ -1167,6 +1171,9 @@ function App({ initial }: { initial: Session | null | undefined }) {
                 Retry mistakes, check the best move, then explore another line.
                 Your original game stays intact.
               </p>
+              <a href={`./${guides[2].slug}/`}>
+                {guides[2].link} <span aria-hidden="true">→</span>
+              </a>
             </article>
           </section>
         )}
