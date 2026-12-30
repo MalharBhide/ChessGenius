@@ -1674,3 +1674,16 @@ body {
     display: none;
   }
 }
+
+.features article > a {
+  display: inline-block;
+  padding: 12px 0;
+  font-weight: 800;
+}
+
+/* Reserve space for the board until the interactive home screen mounts. */
+@media (scripting: enabled) {
+  .initialGuides {
+    margin-top: max(600px, 80vh);
+  }
+}

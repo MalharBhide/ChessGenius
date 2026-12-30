@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { metadata, type Page, pages } from "./seo.ts";
+import { metadata, type Page, pages, structuredData } from "./seo.ts";
 export { pages };
 function current() {
   const slug = location.pathname
@@ -47,6 +47,11 @@ export function usePages(pause: () => void) {
     history.scrollRestoration = "manual";
     const { title, url, description } = metadata(page);
     document.title = title;
+    const schema = document.querySelector('script[type="application/ld+json"]');
+    if (schema)
+      schema.textContent = JSON.stringify(
+        structuredData({ title, url, description }),
+      );
     document
       .querySelector<HTMLLinkElement>('link[rel="canonical"]')
       ?.setAttribute("href", url);
