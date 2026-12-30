@@ -2,6 +2,7 @@
 import { Chess } from "chess.js";
 import { opera, parse } from "../src/game.ts";
 import { encodePosition } from "../src/position.ts";
+import { medals } from "../src/medals.ts";
 import { guides } from "../src/seo.ts";
 
 type Guide = (typeof guides)[number];
@@ -22,7 +23,40 @@ function diagram() {
     .join("");
 }
 
+// Group the public goals without including profile information or locked artwork.
+const groups = [
+  [1, "Move quality and streaks"],
+  [11, "Game and phase accuracy"],
+  [21, "Checks and checkmates"],
+  [31, "En passant, promotions and castling"],
+  [39, "Comebacks, upsets and game results"],
+] as const;
+const goals = groups
+  .map(([start, heading], i) => {
+    const until = groups[i + 1]?.[0] ?? Infinity;
+    const rows = medals
+      .filter(({ id }) => {
+        const number = Number(id.slice(3));
+        return number >= start && number < until;
+      })
+      .map(({ name, description }) => `<dt>${name}</dt><dd>${description}</dd>`)
+      .join("");
+    return `<h2 id="goals-${start}">${heading}</h2><dl>${rows}</dl>`;
+  })
+  .join("");
+
 const articles: Record<Guide["slug"], string> = {
+  "chess-achievements": `
+    <p>One game can unlock several goals. For example, delivering checkmate with a knight by move 10 earns Checkmate!, Nightmare and Speedrunner if you haven’t earned them already.</p>
+    <a class="action" href="../Achievements/">Open my achievements</a>
+    <h2>Which games count?</h2>
+    <p>Open <strong>Manage profile</strong> and save your Chess.com or Lichess username. Searching for a player on the homepage alone won’t set up your profile. <a href="../analyze-chess-games/">Import a finished game</a> or paste a PGN that names you as a player, then let analysis finish. If both players match, choose your side.</p>
+    <p>Each distinct game counts once. Shared reviews, demos and practice attempts don’t earn medals. Accuracy goals use the <a href="../chess-accuracy/">unrounded score</a>, so a displayed 90.0% can fall just short of 90%. Clock and rating goals need those details in the game record.</p>
+    <h2>Find a goal</h2>
+    <ul>${groups.map(([start, heading]) => `<li><a href="#goals-${start}">${heading}</a></li>`).join("")}</ul>
+    ${goals}
+    <h2>How do I keep my achievements when switching devices?</h2>
+    <p>Progress lives in this browser. Before changing devices or clearing site data, go to <strong>Manage profile</strong> and choose <strong>Export JSON</strong>. On the new device, open the same menu and choose <strong>Import JSON</strong>. Importing replaces the current collection, so save a backup first if you already have medals there.</p>`,
   "analyze-chess-games": `
     <p>For a recent game, start with your username. For an older game, use the game link or a PGN file. ChessGenius reviews finished standard chess games in your browser with no daily limit or sign-up.</p>
     <a class="action" href="../">Analyze a game</a>
